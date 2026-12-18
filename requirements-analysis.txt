@@ -10,3 +10,4 @@ nbformat==5.11.1
 jupyter
 nbconvert
 ipykernel
+playwright  # только для scripts/screenshots.py, браузер — системный Chrome

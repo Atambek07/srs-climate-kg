@@ -232,7 +232,7 @@ def city_page():
     c = st.columns(5)
     c[0].metric("Норма 1951–1980", f"{num(norm)} °C")
     c[1].metric("2016–2025", f"{num(now)} °C", f"{num(now - norm, 1, True)} °C", delta_color="inverse")
-    c[2].metric("Тренд с 1975 г.", f"{num(cs.trend_1975, 2, True)} °C/10 лет")
+    c[2].metric("Тренд с 1975 г., °C/10 лет", num(cs.trend_1975, 2, True))
     c[3].metric("Прогноз 2035", f"{num(cs.fc2035, 1, True)} °C",
                 help=f"Аномалия к норме 1951–1980; 95% интервал: {num(cs.fc2035_lo, 1, True)} … {num(cs.fc2035_hi, 1, True)} °C")
     c[4].metric("p-значение t-теста", pval(cs.p_t),
