@@ -309,7 +309,41 @@ cfc = pd.DataFrame(cfc).set_index("city"); display(cfc.round(2))
 print(f"Ячейки: аномалия к 2035 в среднем {cells.fc2035.mean():.2f} °C, к 2050 — {cells.fc2050.mean():.2f} °C (к норме 1981–2010)")
 """)
 
-md("## 9. Экспорт лёгких данных для приложения")
+md("## 9. Горы и снег: изотерма 0 °C и климатические дни")
+code("""
+# Высота нулевой изотермы: для каждого года регрессия t ячейки ~ высота по 80 ячейкам, h0 = −a / b
+iso = []
+for y, g in ga.groupby("year"):
+    r_ = stats.linregress(g.elev, g.tmean)
+    iso.append(dict(year=y, h0=-r_.intercept / r_.slope, lapse=r_.slope * 1000, r2=r_.rvalue ** 2))
+iso = pd.DataFrame(iso)
+iso_tr = stats.linregress(iso.year, iso.h0)
+print(f"Градиент t по высоте: {iso.lapse.mean():.2f} °C/км (R² ≈ {iso.r2.mean():.2f})")
+print(f"Изотерма 0 °C: {iso[iso.year <= 1990].h0.mean():.0f} м (1981–1990) → {iso[iso.year >= 2016].h0.mean():.0f} м (2016–2025); "
+      f"тренд {iso_tr.slope * 10:+.0f} м/10 лет, p = {iso_tr.pvalue:.1e}")
+fig, ax = plt.subplots(figsize=(10, 3.5))
+ax.plot(iso.year, iso.h0, "o-", c="C0"); ax.plot(iso.year, iso_tr.intercept + iso_tr.slope * iso.year, "--", c="C3")
+ax.set(title="Высота среднегодовой изотермы 0 °C", ylabel="м"); plt.tight_layout(); plt.savefig(FIG / "06_isotherm.png"); plt.show()
+""")
+code("""
+# Климатические дни по суточным рядам ERA5
+cd = pd.read_parquet(DATA / "city_daily.parquet")
+cd["year"] = cd.time.dt.year
+def days(g):
+    t = g.set_index("time").tmean
+    roll = t.rolling(7, center=True).mean()
+    spring = roll[(roll >= 5) & (roll.index.month <= 7)]
+    return pd.Series(dict(frost=(t < 0).sum(), warm=(t >= 20).sum(), season=(t > 5).sum(),
+                          spring=spring.index[0].dayofyear if len(spring) else np.nan))
+cdays = cd.groupby(["city", "year"]).apply(days).reset_index()
+cmp_ = cdays.assign(p=np.select([cdays.year.between(1951, 1980), cdays.year.between(2016, 2025)], ["1951–1980", "2016–2025"], "")) \\
+            .query("p != ''").groupby(["city", "p"])[["frost", "warm", "season", "spring"]].mean().unstack("p")
+display(cmp_.round(0))
+dd = {k: float((cmp_[k]["2016–2025"] - cmp_[k]["1951–1980"]).mean()) for k in ["frost", "warm", "season", "spring"]}
+print({k: round(v, 1) for k, v in dd.items()})
+""")
+
+md("## 10. Экспорт лёгких данных для приложения")
 code("""
 names = {}
 for c, r in prof.iterrows():
@@ -354,7 +388,27 @@ summary = dict(
     season_trends={k: round(float(v), 2) for k, v in season_tr.items()},
     elev_r=round(float(r_elev), 2), elev_p=round(float(p_elev), 3), K=int(K),
 )
+summary.update(
+    iso_then=round(float(iso[iso.year <= 1990].h0.mean())), iso_now=round(float(iso[iso.year >= 2016].h0.mean())),
+    iso_trend=round(float(iso_tr.slope * 10)), lapse=round(float(iso.lapse.mean()), 2),
+    frost_change=round(dd["frost"], 1), warm_change=round(dd["warm"], 1), season_change=round(dd["season"], 1),
+    spring_change=round(dd["spring"], 1),
+    global_trend=0.2,  # справочно: глобальная t, NASA GISTEMP v4, ≈0,2 °C/10 лет с конца 1970-х
+)
 json.dump(summary, open(APP / "summary.json", "w"), ensure_ascii=False, indent=1)
+iso.round(3).to_parquet(APP / "isotherm.parquet", index=False)
+cdays.to_parquet(APP / "city_days.parquet", index=False)
+pear.round(3).to_parquet(APP / "corr.parquet")
+methods = dict(
+    ols={k: dict(coef=round(float(ols.params[k]), 4), se=round(float(ols.bse[k]), 4), p=float(ols.pvalues[k])) for k in ols.params.index},
+    ols_r2=round(float(ols.rsquared), 3), ols_f_p=float(ols.f_pvalue),
+    silhouette={int(k): round(float(v), 3) for k, v in sil.items()},
+    paired=dict(mean=round(float(d.mean()), 3), t=round(float(pt.statistic), 2), p=float(pt.pvalue), warmer=round(float((d > 0).mean()), 3)),
+    corr_snow=dict(r=round(float(r2), 2), p=float(p2)),
+    stl_amp_then=round(float(amp.loc[1941:1970].mean()), 2), stl_amp_now=round(float(amp.loc[1996:2025].mean()), 2),
+    iso_p=float(iso_tr.pvalue),
+)
+json.dump(methods, open(APP / "methods.json", "w"), ensure_ascii=False, indent=1)
 print(json.dumps(summary, ensure_ascii=False, indent=1))
 print(sorted((f.name, f.stat().st_size // 1024) for f in APP.iterdir()))
 """)

@@ -25,5 +25,14 @@
  },
  "elev_r": -0.33,
  "elev_p": 0.003,
- "K": 4
+ "K": 4,
+ "iso_then": 2975,
+ "iso_now": 3063,
+ "iso_trend": 29,
+ "lapse": -6.36,
+ "frost_change": -20.0,
+ "warm_change": 13.3,
+ "season_change": 18.0,
+ "spring_change": -16.9,
+ "global_trend": 0.2
 }

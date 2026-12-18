@@ -90,7 +90,7 @@ def build_cities(cells):
         near = cells.iloc[((cells.lat - lat) ** 2 + (cells.lon - lon) ** 2).idxmin()].cell
         rows.append(dict(city=name, lat=lat, lon=lon, region=region, cell=near, era5=f.exists()))
     pd.DataFrame(rows).to_csv(OUT / "cities.csv", index=False)
-    frames = []
+    frames, daily = [], []
     for name in CITIES:
         f = RAW / f"era5_city_{name}.json"
         if not f.exists():
@@ -104,9 +104,11 @@ def build_cities(cells):
         m = (x.groupby([x.time.dt.year.rename("year"), x.time.dt.month.rename("month")])
                .agg(tmean=("tmean", "mean"), precip=("precip", "sum"), snow=("snow", "sum"))
                .reset_index())
+        daily.append(x.assign(city=name)[["city", "time", "tmean", "precip", "snow"]])
         m.insert(0, "city", name)
         m["elev"] = d["elevation"]
         frames.append(m)
+    pd.concat(daily).round({"tmean": 1, "precip": 1, "snow": 1}).to_parquet(OUT / "city_daily.parquet", index=False)  # для климатических дней
     cm = pd.concat(frames).round(2)
     cm.to_parquet(OUT / "city_monthly.parquet", index=False)
     ca = cm.groupby(["city", "year"]).agg(tmean=("tmean", "mean"), precip=("precip", "sum"),
