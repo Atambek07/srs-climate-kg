@@ -13,6 +13,7 @@ CITIES = {  # координаты областных центров
 }
 URL = "https://archive-api.open-meteo.com/v1/archive"
 DAILY = "temperature_2m_mean,precipitation_sum,snowfall_sum"
+# только ERA5: best_match с 2017 г. подмешивает ECMWF IFS 9 км, что даёт ложный скачок t в горах
 
 
 def fetch(name, lat, lon):
@@ -20,13 +21,17 @@ def fetch(name, lat, lon):
     if out.exists():
         return
     q = dict(latitude=lat, longitude=lon, start_date="1940-01-01", end_date="2025-12-31",
-             daily=DAILY, timezone="GMT")
+             daily=DAILY, timezone="GMT", models="era5")
     for attempt in range(40):
         try:
             r = requests.get(URL, params=q, timeout=300)
             if r.status_code == 429:
-                print(f"{name}: лимит API, жду 5 мин ({r.text[:120]})", file=sys.stderr, flush=True)
-                time.sleep(300)
+                reason = r.json().get("reason", "")
+                if "Daily" in reason:
+                    raise SystemExit(f"{name}: суточный лимит Open-Meteo исчерпан, запустите скрипт завтра — докачает")
+                wait = 65 if "Minutely" in reason else 300
+                print(f"{name}: {reason} — жду {wait} с", file=sys.stderr, flush=True)
+                time.sleep(wait)
                 continue
             r.raise_for_status()
             d = r.json()

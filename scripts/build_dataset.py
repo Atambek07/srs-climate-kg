@@ -5,7 +5,8 @@ import calendar, json
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from shapely.geometry import box, shape, mapping, Point
+from shapely.geometry import box, shape, mapping
+from shapely.geometry.polygon import orient
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW, OUT = ROOT / "data/raw", ROOT / "data"
@@ -20,7 +21,12 @@ CITIES = {"Бишкек": (42.87, 74.59, "Чуйская"), "Ош": (40.53, 72.8
 
 
 def rnd(geom, nd=3):
-    """Округление координат GeoJSON — файл в разы легче, точности хватает для карты."""
+    """Округление координат GeoJSON — файл в разы легче, точности хватает для карты.
+    Внешние контуры — по часовой стрелке: так их ждёт d3 (plotly geo), иначе заливка выворачивается."""
+    if geom.geom_type == "Polygon":
+        geom = orient(geom, -1.0)
+    elif geom.geom_type == "MultiPolygon":
+        geom = type(geom)([orient(p, -1.0) for p in geom.geoms])
     g = mapping(geom)
     def r(c):
         return [round(c[0], nd), round(c[1], nd)] if isinstance(c[0], float) else [r(x) for x in c]
@@ -94,7 +100,7 @@ def build_cities(cells):
         x = pd.DataFrame(d["daily"]).rename(columns={"temperature_2m_mean": "tmean",
                          "precipitation_sum": "precip", "snowfall_sum": "snow"})
         x["time"] = pd.to_datetime(x.time)
-        x["snow"] = x.snow * 10  # см свежего снега → мм (≈ водный эквивалент ×10 по высоте)
+        x["snow"] = x.snow * 10 / 7  # см снега → мм водного эквивалента (Open-Meteo: 7 см ≈ 10 мм)
         m = (x.groupby([x.time.dt.year.rename("year"), x.time.dt.month.rename("month")])
                .agg(tmean=("tmean", "mean"), precip=("precip", "sum"), snow=("snow", "sum"))
                .reset_index())

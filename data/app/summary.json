@@ -1,0 +1,29 @@
+{
+ "warming_cities": 2.95,
+ "snow_change_pct": -27.5,
+ "snow_share_then": 199.6,
+ "snow_share_now": 143.3,
+ "trend_1975": 0.63,
+ "trend_1940": 0.17,
+ "trend_grid": 0.21,
+ "grid_sig_share": 74,
+ "grid_warming": 0.55,
+ "fc2035": 3.38,
+ "fc2050": 3.38,
+ "fc_sd": 1.27,
+ "best_model": "Random Forest",
+ "best_mae": 1.354,
+ "hottest_year": 2025,
+ "hottest_anom": 4.09,
+ "tmin_trend": 0.25,
+ "tmax_trend": 0.04,
+ "season_trends": {
+  "весна": 0.46,
+  "зима": 0.12,
+  "лето": 0.1,
+  "осень": 0.1
+ },
+ "elev_r": -0.33,
+ "elev_p": 0.003,
+ "K": 4
+}

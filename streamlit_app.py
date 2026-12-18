@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from plotly.offline import get_plotlyjs_version
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -16,8 +17,6 @@ APP = D / "app"
 WARM, COLD, MUTED = "#ff6b4a", "#4aa3ff", "#8a93ab"
 DIVERGING = "RdBu_r"
 WET = [[0, "#8c510a"], [.5, "#f5f5f5"], [1, "#01665e"]]  # сухо → норма → влажно
-MAP_STYLE = "carto-darkmatter"
-CENTER = {"lat": 41.25, "lon": 74.75}
 
 st.markdown("""
 <style>
@@ -67,6 +66,17 @@ def num(x, nd=1, sign=False):
     return s.replace(".", ",").replace("-", "−")
 
 
+def pval(p):
+    """p-значение в виде 3·10⁻⁸; машинный ноль — как «< 10⁻¹⁵»."""
+    sup = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+    if p < 1e-15:
+        return "< 10⁻¹⁵"
+    if p >= .001:
+        return num(p, 3)
+    m, e = f"{p:.0e}".split("e")
+    return f"{m}·10{str(int(e)).translate(sup)}"
+
+
 def kpi(col, value, label, sub="", color=WARM):
     col.markdown(f'<div class="kpi"><div class="v" style="color:{color}">{value}</div>'
                  f'<div class="l">{label}</div><div class="s">{sub}</div></div>', unsafe_allow_html=True)
@@ -79,23 +89,40 @@ def style(fig, h=420, legend=True):
     return fig
 
 
-def grid_map(df, col, scale, rng, label, zoom=5.9, h=560, anim=False, hover=None, cats=None):
-    """Хороплет по ячейкам сетки + граница страны, областей и областные центры."""
+@st.cache_data
+def outline(name):
+    """Контуры GeoJSON → массивы lon/lat с разрывами None для одной линии scattergeo."""
+    lon, lat = [], []
+    for f in X[name]["features"]:
+        g = f["geometry"]
+        polys = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
+        for poly in polys:
+            for ring in poly:
+                lon += [p[0] for p in ring] + [None]
+                lat += [p[1] for p in ring] + [None]
+    return lon, lat
+
+
+def grid_map(df, col, scale, rng, label, h=560, anim=False, hover=None, cats=None):
+    """Хороплет по ячейкам сетки + границы страны и областей, областные центры.
+    Проекция geo с fitbounds — карта сама вписывается в любую ширину (ноутбук, проектор)."""
     kw = dict(color_discrete_map=cats) if cats else dict(color_continuous_scale=scale, range_color=rng)
-    fig = px.choropleth_map(df, geojson=X["cells_geo"], locations="cell", color=col, map_style=MAP_STYLE,
-                            center=CENTER, zoom=zoom, opacity=.88, animation_frame="year" if anim else None,
-                            hover_data=hover or {}, labels={col: label}, **kw)
-    fig.update_traces(marker_line_width=0)
-    fig.update_layout(map_layers=[
-        dict(sourcetype="geojson", source=X["regions"], type="line", color="rgba(255,255,255,.35)", line=dict(width=.8)),
-        dict(sourcetype="geojson", source=X["border"], type="line", color="#ffffff", line=dict(width=2)),
-    ])
+    fig = px.choropleth(df, geojson=X["cells_geo"], locations="cell", color=col,
+                        animation_frame="year" if anim else None, hover_data=hover or {}, labels={col: label}, **kw)
+    fig.update_traces(marker_line_width=0, selector=dict(type="choropleth"))
+    for name, color, width in (("regions", "rgba(255,255,255,.35)", .8), ("border", "#ffffff", 2)):
+        lon, lat = outline(name)
+        fig.add_scattergeo(lon=lon, lat=lat, mode="lines", line=dict(color=color, width=width),
+                           hoverinfo="skip", showlegend=False)
     c = X["cities"]
-    fig.add_scattermap(lat=c.lat, lon=c.lon, text=c.city, mode="markers+text", textposition="top right",
-                       marker=dict(size=8, color="#ffffff"), textfont=dict(color="#ffffff", size=13),
-                       hoverinfo="text", showlegend=False)
+    fig.add_scattergeo(lat=c.lat, lon=c.lon, text=c.city, mode="markers+text", textposition="top right",
+                       marker=dict(size=8, color="#ffffff", line=dict(color="#0b1020", width=1)),
+                       textfont=dict(color="#ffffff", size=14), hoverinfo="text", showlegend=False)
+    fig.update_geos(fitbounds="locations", projection_type="mercator", visible=False, bgcolor="rgba(0,0,0,0)",
+                    showland=True, landcolor="#141b30", showlakes=True, lakecolor="#1d3a5c",
+                    showcountries=True, countrycolor="#2c3555", resolution=50)
     fig.update_layout(height=h, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)",
-                      coloraxis_colorbar=dict(title=label, thickness=14, len=.8), font=dict(size=13),
+                      coloraxis_colorbar=dict(title=label, thickness=14, len=.8), font=dict(size=13, color="#e8ecf4"),
                       legend=dict(bgcolor="rgba(11,16,32,.8)", y=.02, x=.01, yanchor="bottom"))
     if anim:
         play = fig.layout.updatemenus[0].buttons[0].args[1]
@@ -149,7 +176,7 @@ def home():
     with l:
         st.subheader("Скорость потепления, 1981–2025")
         cs = X["cs"].assign(tr=lambda d: d.tr_tmean.round(2))
-        st.plotly_chart(grid_map(cs, "tr", "Reds", [0, max(.4, cs.tr.max())], "°C/10 лет", zoom=5.5, h=430,
+        st.plotly_chart(grid_map(cs, "tr", "Reds", [0, max(.4, cs.tr.max())], "°C/10 лет", h=430,
                                  hover={"elev": True}), width="stretch")
     with r:
         st.subheader("Каждая полоса — год")
@@ -176,13 +203,13 @@ def map_page():
     col, scale, rng, label = opts[var]
     cy = X["cy"]
     if anim:
-        st.plotly_chart(grid_map(cy.sort_values("year"), col, scale, rng, label, zoom=6.1, h=620, anim=True), width="stretch")
+        st.plotly_chart(grid_map(cy.sort_values("year"), col, scale, rng, label, h=620, anim=True), width="stretch")
         return
     year = st.slider("Год", 1981, 2025, 2025)
     df = cy[cy.year == year]
     l, r = st.columns([3, 1])
     with l:
-        st.plotly_chart(grid_map(df, col, scale, rng, label, zoom=6, h=560,
+        st.plotly_chart(grid_map(df, col, scale, rng, label, h=560,
                                  hover={"tmean": ":.1f", "precip": ":.0f", "snow": ":.0f"}), width="stretch")
     with r:
         by_year = cy.groupby("year")[col].mean()
@@ -208,7 +235,7 @@ def city_page():
     c[2].metric("Тренд с 1975 г.", f"{num(cs.trend_1975, 2, True)} °C/10 лет")
     c[3].metric("Прогноз 2035", f"{num(cs.fc2035, 1, True)} °C",
                 help=f"Аномалия к норме 1951–1980; 95% интервал: {num(cs.fc2035_lo, 1, True)} … {num(cs.fc2035_hi, 1, True)} °C")
-    c[4].metric("p-значение t-теста", f"{cs.p_t:.0e}".replace("e-0", "·10^−").replace("e-", "·10^−"),
+    c[4].metric("p-значение t-теста", pval(cs.p_t),
                 help="Односторонний t-тест Уэлча, 1951–1980 против 1991–2020: p < 0,05 — потепление статистически значимо")
     roll = ca.tmean.rolling(10, center=True, min_periods=5).mean()
     rec = ca.loc[1975:]
@@ -242,9 +269,10 @@ def city_page():
 def curtain(fig_a, fig_b, label_a, label_b, h=560):
     """Две карты друг над другом; верхняя обрезается по положению «шторки» (тянуть мышью или пальцем)."""
     cfg = {"staticPlot": True, "responsive": True}
-    a = fig_a.to_html(include_plotlyjs="cdn", full_html=False, config=cfg, default_height=h, default_width="100%")
+    a = fig_a.to_html(include_plotlyjs=False, full_html=False, config=cfg, default_height=h, default_width="100%")
     b = fig_b.to_html(include_plotlyjs=False, full_html=False, config=cfg, default_height=h, default_width="100%")
     html = f"""
+<script src="https://cdn.plot.ly/plotly-{get_plotlyjs_version()}.min.js"></script>
 <style>
  body{{margin:0;background:transparent;font-family:sans-serif}}
  #w{{position:relative;height:{h}px;overflow:hidden;border-radius:14px;cursor:ew-resize;touch-action:none;user-select:none}}
@@ -275,7 +303,7 @@ def before_after():
     cy = X["cy"]
     dec = lambda a, b: cy[cy.year.between(a, b)].groupby("cell", as_index=False).t_anom.mean()
     d1, d2 = dec(1981, 1990), dec(2016, 2025)
-    lim = [-1.5, 1.5]
+    lim = [-1, 1]
     curtain(grid_map(d1, "t_anom", DIVERGING, lim, "Δt, °C"), grid_map(d2, "t_anom", DIVERGING, lim, "Δt, °C"),
             "1981–1990", "2016–2025")
     diff = d2.t_anom - d1.t_anom
@@ -293,8 +321,8 @@ def before_after():
     st.plotly_chart(style(fig, 400).update_layout(barmode="group", yaxis_title="средняя годовая t, °C"), width="stretch")
     with st.expander("Две карты рядом"):
         l, r = st.columns(2)
-        l.plotly_chart(grid_map(d1, "t_anom", DIVERGING, lim, "Δt, °C", zoom=5.1, h=380), width="stretch", key="m1")
-        r.plotly_chart(grid_map(d2, "t_anom", DIVERGING, lim, "Δt, °C", zoom=5.1, h=380), width="stretch", key="m2")
+        l.plotly_chart(grid_map(d1, "t_anom", DIVERGING, lim, "Δt, °C", h=380), width="stretch", key="m1")
+        r.plotly_chart(grid_map(d2, "t_anom", DIVERGING, lim, "Δt, °C", h=380), width="stretch", key="m2")
 
 
 def stripes_page():
@@ -350,7 +378,7 @@ def forecast_page():
     with r:
         yr = st.segmented_control("Карта прогноза", [2035, 2050], default=2035) or 2035
         cs = X["cs"].assign(fc=lambda d: d[f"fc{yr}"].round(2))
-        st.plotly_chart(grid_map(cs, "fc", DIVERGING, [-2.5, 2.5], "Δt, °C", zoom=5.6, h=470, hover={"elev": True}), width="stretch")
+        st.plotly_chart(grid_map(cs, "fc", DIVERGING, [-2.5, 2.5], "Δt, °C", h=470, hover={"elev": True}), width="stretch")
         st.caption("Продление линейного тренда каждой ячейки (1981–2025), аномалия к норме 1981–2010.")
 
 
@@ -365,7 +393,7 @@ def clusters_page():
     colors = {label[c]: pal[i] for i, c in enumerate(sorted(info))}
     l, r = st.columns([1.6, 1])
     with l:
-        st.plotly_chart(grid_map(cs, "zone", None, None, "Зона", zoom=5.9, h=560, cats=colors,
+        st.plotly_chart(grid_map(cs, "zone", None, None, "Зона", h=560, cats=colors,
                                  hover={"elev": True, "tr_tmean": ":.2f"}), width="stretch")
     with r:
         for i, c in enumerate(sorted(info)):

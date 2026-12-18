@@ -1,0 +1,46 @@
+[
+ {
+  "cluster": 1,
+  "name": "Долины и предгорья",
+  "cells": 16,
+  "elev": 1431,
+  "norm_t": 10.7,
+  "trend": 0.281,
+  "trend_tmin": 0.342,
+  "precip": 273,
+  "snow_share": 36.6
+ },
+ {
+  "cluster": 2,
+  "name": "Среднегорья",
+  "cells": 32,
+  "elev": 2503,
+  "norm_t": 2.3,
+  "trend": 0.199,
+  "trend_tmin": 0.202,
+  "precip": 320,
+  "snow_share": 50.7
+ },
+ {
+  "cluster": 3,
+  "name": "Высокогорья",
+  "cells": 11,
+  "elev": 3275,
+  "norm_t": -0.5,
+  "trend": 0.373,
+  "trend_tmin": 0.652,
+  "precip": 221,
+  "snow_share": 71.5
+ },
+ {
+  "cluster": 4,
+  "name": "Высокогорные плато и ледники",
+  "cells": 21,
+  "elev": 3350,
+  "norm_t": -2.3,
+  "trend": 0.075,
+  "trend_tmin": 0.053,
+  "precip": 234,
+  "snow_share": 44.2
+ }
+]

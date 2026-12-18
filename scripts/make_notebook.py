@@ -163,8 +163,8 @@ for i in range(len(pear)):
     for j in range(len(pear)): ax.text(j, i, f"{pear.iat[i, j]:.2f}", ha="center", va="center", fontsize=7)
 plt.colorbar(im); ax.set_title("Корреляции Пирсона по 80 ячейкам"); ax.grid(False)
 plt.tight_layout(); plt.savefig(FIG / "03_corr.png"); plt.show()
-r, p = stats.pearsonr(cells.elev, cells.tr_tmean)
-print(f"Высота ↔ тренд t: r = {r:.2f} (p = {p:.3f}); Спирмен ρ = {spear.loc['elev', 'tr_tmean']:.2f}")
+r_elev, p_elev = stats.pearsonr(cells.elev, cells.tr_tmean)
+print(f"Высота ↔ тренд t: r = {r_elev:.2f} (p = {p_elev:.3f}); Спирмен ρ = {spear.loc['elev', 'tr_tmean']:.2f}")
 r2, p2 = stats.pearsonr(country.tmean, country.snow_share)
 print(f"Годовая t страны ↔ доля снега: r = {r2:.2f} (p = {p2:.1e})")
 """)
@@ -352,7 +352,7 @@ summary = dict(
     hottest_year=int(nat.idxmax()), hottest_anom=round(float(nat.max()), 2),
     tmin_trend=round(float(cells.tr_tmin.mean()), 2), tmax_trend=round(float(cells.tr_tmax.mean()), 2),
     season_trends={k: round(float(v), 2) for k, v in season_tr.items()},
-    elev_r=round(float(r), 2), elev_p=round(float(p), 3), K=int(K),
+    elev_r=round(float(r_elev), 2), elev_p=round(float(p_elev), 3), K=int(K),
 )
 json.dump(summary, open(APP / "summary.json", "w"), ensure_ascii=False, indent=1)
 print(json.dumps(summary, ensure_ascii=False, indent=1))
