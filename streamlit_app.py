@@ -1,0 +1,431 @@
+"""Потепление климата в Кыргызстане — интерактивное приложение СРС.
+Запуск: streamlit run streamlit_app.py. Данные готовит analysis.ipynb (data/app/)."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(page_title="Потепление в Кыргызстане", page_icon="🌡️", layout="wide")
+D = Path(__file__).parent / "data"
+APP = D / "app"
+WARM, COLD, MUTED = "#ff6b4a", "#4aa3ff", "#8a93ab"
+DIVERGING = "RdBu_r"
+WET = [[0, "#8c510a"], [.5, "#f5f5f5"], [1, "#01665e"]]  # сухо → норма → влажно
+MAP_STYLE = "carto-darkmatter"
+CENTER = {"lat": 41.25, "lon": 74.75}
+
+st.markdown("""
+<style>
+.block-container {padding-top: 2rem; max-width: 1400px;}
+.kpi {background: linear-gradient(160deg, #1a2240 0%, #121933 100%); border: 1px solid #263055;
+      border-radius: 16px; padding: 18px 20px; height: 100%;}
+.kpi .v {font-size: clamp(2rem, 3.4vw, 3.2rem); font-weight: 750; line-height: 1.05; letter-spacing: -.02em;}
+.kpi .l {color: #c3cade; font-size: .98rem; margin-top: 6px;}
+.kpi .s {color: #8a93ab; font-size: .82rem; margin-top: 8px;}
+.hero h1 {font-size: clamp(1.8rem, 3.2vw, 2.8rem); font-weight: 780; letter-spacing: -.02em; margin-bottom: .2rem;}
+.hero p {color: #aab3cc; font-size: 1.1rem; max-width: 60rem;}
+.lead {font-size: 1.12rem; line-height: 1.6; background: #121933; border-left: 4px solid #ff6b4a;
+       padding: 14px 18px; border-radius: 0 12px 12px 0;}
+.zone {border-radius: 14px; padding: 14px 16px; background: #121933; border: 1px solid #263055; margin-bottom: 10px;}
+.src {color: #8a93ab; font-size: .85rem;}
+</style>""", unsafe_allow_html=True)
+
+
+# ---------- данные ----------
+@st.cache_data
+def load():
+    j = lambda f: json.loads((D / f).read_text(encoding="utf-8"))
+    return dict(
+        cells_geo=j("cells.geojson"), border=j("kg_border.geojson"), regions=j("kg_regions.geojson"),
+        cities=pd.read_csv(D / "cities.csv"),
+        city_annual=pd.read_parquet(D / "city_annual.parquet"),
+        city_monthly=pd.read_parquet(D / "city_monthly.parquet"),
+        cs=pd.read_parquet(APP / "cell_stats.parquet"),
+        cy=pd.read_parquet(APP / "cell_year.parquet"),
+        city_stats=pd.read_parquet(APP / "city_stats.parquet").set_index("city"),
+        fc=pd.read_parquet(APP / "forecast_country.parquet"),
+        metrics=pd.read_parquet(APP / "metrics.parquet"),
+        clusters=json.loads((APP / "clusters.json").read_text(encoding="utf-8")),
+        summary=json.loads((APP / "summary.json").read_text(encoding="utf-8")),
+    )
+
+
+X = load()
+S = X["summary"]
+CITY_ORDER = ["Бишкек", "Ош", "Джалал-Абад", "Талас", "Нарын", "Каракол", "Баткен"]
+MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+
+
+def num(x, nd=1, sign=False):
+    """Число в русской записи: десятичная запятая, настоящий минус."""
+    s = f"{x:+.{nd}f}" if sign else f"{x:.{nd}f}"
+    return s.replace(".", ",").replace("-", "−")
+
+
+def kpi(col, value, label, sub="", color=WARM):
+    col.markdown(f'<div class="kpi"><div class="v" style="color:{color}">{value}</div>'
+                 f'<div class="l">{label}</div><div class="s">{sub}</div></div>', unsafe_allow_html=True)
+
+
+def style(fig, h=420, legend=True):
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      height=h, margin=dict(l=10, r=10, t=40, b=10), font=dict(size=14),
+                      showlegend=legend, legend=dict(orientation="h", y=-0.15))
+    return fig
+
+
+def grid_map(df, col, scale, rng, label, zoom=5.9, h=560, anim=False, hover=None, cats=None):
+    """Хороплет по ячейкам сетки + граница страны, областей и областные центры."""
+    kw = dict(color_discrete_map=cats) if cats else dict(color_continuous_scale=scale, range_color=rng)
+    fig = px.choropleth_map(df, geojson=X["cells_geo"], locations="cell", color=col, map_style=MAP_STYLE,
+                            center=CENTER, zoom=zoom, opacity=.88, animation_frame="year" if anim else None,
+                            hover_data=hover or {}, labels={col: label}, **kw)
+    fig.update_traces(marker_line_width=0)
+    fig.update_layout(map_layers=[
+        dict(sourcetype="geojson", source=X["regions"], type="line", color="rgba(255,255,255,.35)", line=dict(width=.8)),
+        dict(sourcetype="geojson", source=X["border"], type="line", color="#ffffff", line=dict(width=2)),
+    ])
+    c = X["cities"]
+    fig.add_scattermap(lat=c.lat, lon=c.lon, text=c.city, mode="markers+text", textposition="top right",
+                       marker=dict(size=8, color="#ffffff"), textfont=dict(color="#ffffff", size=13),
+                       hoverinfo="text", showlegend=False)
+    fig.update_layout(height=h, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)",
+                      coloraxis_colorbar=dict(title=label, thickness=14, len=.8), font=dict(size=13),
+                      legend=dict(bgcolor="rgba(11,16,32,.8)", y=.02, x=.01, yanchor="bottom"))
+    if anim:
+        play = fig.layout.updatemenus[0].buttons[0].args[1]
+        play["frame"]["duration"], play["transition"]["duration"] = 450, 150
+    return fig
+
+
+def stripes(series, title, h=230):
+    lim = max(abs(np.nanpercentile(series, 3)), abs(np.nanpercentile(series, 97)))
+    fig = go.Figure(go.Heatmap(z=series.values[None, :], x=series.index, colorscale=DIVERGING, zmid=0, zmin=-lim, zmax=lim,
+                               showscale=False, hovertemplate="%{x}: %{z:+.2f} °C<extra></extra>"))
+    fig.update_layout(height=h, margin=dict(l=0, r=0, t=36 if title else 0, b=24), title=title,
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(size=13, color="#aab3cc"),
+                      yaxis=dict(visible=False), xaxis=dict(showgrid=False, tickfont=dict(color="#8a93ab"), dtick=10))
+    return fig
+
+
+def city_anom(city=None):
+    """Аномалия средней годовой t к норме 1951–1980: по городу или среднее по 7 центрам."""
+    ca = X["city_annual"]
+    g = ca.groupby("year").tmean.mean() if city is None else ca[ca.city == city].set_index("year").tmean
+    return g - g.loc[1951:1980].mean()
+
+
+# ---------- страницы ----------
+def home():
+    st.markdown('<div class="hero"><h1>Кыргызстан теплеет. Где и насколько?</h1>'
+                '<p>Реанализы ERA5 (1940–2025) и MERRA-2 (1981–2025), 80 ячеек сетки, 7 областных центров, '
+                'статистика и машинное обучение.</p></div>', unsafe_allow_html=True)
+    c = st.columns(4)
+    kpi(c[0], f"{num(S['warming_cities'], 1, True)} °C", "потепление 2016–2025 к норме 1951–1980",
+        "среднее по 7 областным центрам, ERA5")
+    kpi(c[1], f"{num(S['snow_share_now'] - S['snow_share_then'], 1, True)} п.п.", "доля снега в осадках",
+        f"{num(S['snow_share_then'])}% → {num(S['snow_share_now'])}%; снегопад {num(S['snow_change_pct'], 0, True)}%",
+        color=COLD)
+    kpi(c[2], f"{num(S['fc2035'], 1, True)} °C", "прогноз аномалии на 2035 год",
+        f"модель «{S['best_model']}», ±{num(1.96 * S['fc_sd'])} °C (95%)")
+    kpi(c[3], num(S['trend_1975'], 2, True), "°C за 10 лет с 1975 года",
+        f"в {S['grid_sig_share']}% ячеек сетки тренд значим (p < 0,05)")
+    st.write("")
+    fastest = max(S["season_trends"], key=S["season_trends"].get)
+    st.markdown(
+        f'<div class="lead">Последнее десятилетие в областных центрах в среднем на <b>{num(S["warming_cities"])} °C</b> '
+        f'теплее нормы 1951–1980 годов; с 1975 года потепление идёт со скоростью <b>{num(S["trend_1975"], 2)} °C за 10 лет</b>, '
+        f'быстрее всего теплеет {fastest}. Снега в осадках становится меньше: его доля упала с {num(S["snow_share_then"])}% '
+        f'до {num(S["snow_share_now"])}%. Если тренд сохранится, к 2035 году аномалия достигнет около '
+        f'<b>{num(S["fc2035"], 1, True)} °C</b>, к 2050 — <b>{num(S["fc2050"], 1, True)} °C</b>.</div>',
+        unsafe_allow_html=True)
+    st.write("")
+    l, r = st.columns([1.35, 1])
+    with l:
+        st.subheader("Скорость потепления, 1981–2025")
+        cs = X["cs"].assign(tr=lambda d: d.tr_tmean.round(2))
+        st.plotly_chart(grid_map(cs, "tr", "Reds", [0, max(.4, cs.tr.max())], "°C/10 лет", zoom=5.5, h=430,
+                                 hover={"elev": True}), width="stretch")
+    with r:
+        st.subheader("Каждая полоса — год")
+        st.plotly_chart(stripes(city_anom(), "", h=250), width="stretch")
+        st.caption("Аномалия средней годовой температуры по 7 областным центрам к норме 1951–1980 (ERA5). "
+                   f"Самый тёплый год — {S['hottest_year']} ({num(S['hottest_anom'], 1, True)} °C).")
+        seas = pd.Series(S["season_trends"]).reindex(["зима", "весна", "лето", "осень"])
+        fig = go.Figure(go.Bar(x=seas.index, y=seas.values, marker_color=[COLD, "#7ccf8a", WARM, "#e3a948"],
+                               text=[num(v, 2, True) for v in seas.values], textposition="outside", cliponaxis=False))
+        st.plotly_chart(style(fig, 240, False).update_layout(title="Тренд по сезонам, °C/10 лет (сетка 1981–2025)",
+                                                              yaxis=dict(visible=False)), width="stretch")
+
+
+def map_page():
+    st.title("Карта аномалий по годам")
+    st.caption("Сетка NASA POWER (MERRA-2) 0,5° × 0,625°, 80 ячеек внутри границы. Аномалия — отклонение от нормы 1981–2010 "
+               "в каждой ячейке. Сетка начинается с 1981 г.: более ранних бесплатных сеточных данных нужной детальности нет.")
+    opts = {"Температура": ("t_anom", DIVERGING, [-2.5, 2.5], "Δt, °C"),
+            "Осадки": ("p_anom", WET, [-60, 60], "осадки, % к норме"),
+            "Снег": ("s_anom", "RdBu", [-80, 80], "снегопад, % к норме")}
+    a, b = st.columns([2, 1])
+    var = a.segmented_control("Показатель", list(opts), default="Температура") or "Температура"
+    anim = b.toggle("Анимация 1981 → 2025", help="Нажмите ▶ под картой — страна «краснеет» по годам")
+    col, scale, rng, label = opts[var]
+    cy = X["cy"]
+    if anim:
+        st.plotly_chart(grid_map(cy.sort_values("year"), col, scale, rng, label, zoom=6.1, h=620, anim=True), width="stretch")
+        return
+    year = st.slider("Год", 1981, 2025, 2025)
+    df = cy[cy.year == year]
+    l, r = st.columns([3, 1])
+    with l:
+        st.plotly_chart(grid_map(df, col, scale, rng, label, zoom=6, h=560,
+                                 hover={"tmean": ":.1f", "precip": ":.0f", "snow": ":.0f"}), width="stretch")
+    with r:
+        by_year = cy.groupby("year")[col].mean()
+        unit = "°C" if col == "t_anom" else "%"
+        st.metric(f"Средняя аномалия {year}", f"{num(by_year.loc[year], 1 if unit == '°C' else 0, True)} {unit}")
+        st.metric("Место среди 45 лет", f"{int(by_year.rank(ascending=False).loc[year])}-е",
+                  help="1 — самое высокое значение за 1981–2025")
+        st.metric("Ячеек выше нормы", f"{(df[col] > 0).mean():.0%}")
+        fig = go.Figure(go.Bar(x=by_year.index, y=by_year.values,
+                               marker_color=[WARM if y == year else ("#8d3b2e" if v > 0 else "#2e5a86") for y, v in by_year.items()]))
+        st.plotly_chart(style(fig, 260, False).update_layout(title=f"По стране, {label}"), width="stretch")
+
+
+def city_page():
+    st.title("Мой город")
+    city = st.selectbox("Областной центр", CITY_ORDER)
+    ca = X["city_annual"][lambda d: d.city == city].set_index("year")
+    cs = X["city_stats"].loc[city]
+    norm, now = ca.tmean.loc[1951:1980].mean(), ca.tmean.loc[2016:2025].mean()
+    c = st.columns(5)
+    c[0].metric("Норма 1951–1980", f"{num(norm)} °C")
+    c[1].metric("2016–2025", f"{num(now)} °C", f"{num(now - norm, 1, True)} °C", delta_color="inverse")
+    c[2].metric("Тренд с 1975 г.", f"{num(cs.trend_1975, 2, True)} °C/10 лет")
+    c[3].metric("Прогноз 2035", f"{num(cs.fc2035, 1, True)} °C",
+                help=f"Аномалия к норме 1951–1980; 95% интервал: {num(cs.fc2035_lo, 1, True)} … {num(cs.fc2035_hi, 1, True)} °C")
+    c[4].metric("p-значение t-теста", f"{cs.p_t:.0e}".replace("e-0", "·10^−").replace("e-", "·10^−"),
+                help="Односторонний t-тест Уэлча, 1951–1980 против 1991–2020: p < 0,05 — потепление статистически значимо")
+    roll = ca.tmean.rolling(10, center=True, min_periods=5).mean()
+    rec = ca.loc[1975:]
+    k, b0 = np.polyfit(rec.index, rec.tmean, 1)
+    yrs = np.arange(1975, 2036)
+    warm = np.where(ca.tmean > norm, WARM, COLD)
+    fig = go.Figure()
+    fig.add_hline(y=norm, line=dict(color=MUTED, dash="dot"), annotation_text="норма 1951–1980",
+                  annotation_position="top left", annotation_font_color=MUTED)
+    fig.add_scatter(x=ca.index, y=ca.tmean, mode="markers", marker=dict(color=warm, size=7), name="год",
+                    hovertemplate="%{x}: %{y:.1f} °C<extra></extra>")
+    fig.add_scatter(x=roll.index, y=roll, line=dict(color="#ffffff", width=3), name="скользящее среднее 10 лет")
+    fig.add_scatter(x=yrs, y=k * yrs + b0, line=dict(color=WARM, width=2, dash="dash"), name="тренд с 1975 → 2035")
+    fig.update_yaxes(title="°C")
+    st.plotly_chart(style(fig, 420).update_layout(title=f"{city}: средняя годовая температура, ERA5 1940–2025"), width="stretch")
+    st.plotly_chart(stripes(city_anom(city), f"Полосы потепления: {city}", h=170), width="stretch")
+    l, r = st.columns(2)
+    m = X["city_monthly"][lambda d: d.city == city]
+    mn = m[m.year.between(1951, 1980)].groupby("month").tmean.mean()
+    hm = m.assign(a=m.tmean - m.month.map(mn)).pivot(index="month", columns="year", values="a")
+    fig = go.Figure(go.Heatmap(z=hm.values, x=hm.columns, y=MONTHS, colorscale=DIVERGING, zmid=0, zmin=-5, zmax=5,
+                               colorbar=dict(title="Δt, °C", thickness=12), hovertemplate="%{y} %{x}: %{z:+.1f} °C<extra></extra>"))
+    l.plotly_chart(style(fig, 380).update_layout(title="Аномалия каждого месяца к норме 1951–1980",
+                                                 yaxis=dict(autorange="reversed")), width="stretch")
+    ss = (100 * ca.snow / ca.precip).rolling(10, center=True, min_periods=5).mean()
+    fig = go.Figure(go.Scatter(x=ss.index, y=ss, fill="tozeroy", line=dict(color=COLD, width=3), fillcolor="rgba(74,163,255,.18)",
+                               hovertemplate="%{x}: %{y:.1f}%<extra></extra>"))
+    r.plotly_chart(style(fig, 380, False).update_layout(title="Доля снега в осадках, % (скользящее среднее 10 лет)"), width="stretch")
+
+
+def curtain(fig_a, fig_b, label_a, label_b, h=560):
+    """Две карты друг над другом; верхняя обрезается по положению «шторки» (тянуть мышью или пальцем)."""
+    cfg = {"staticPlot": True, "responsive": True}
+    a = fig_a.to_html(include_plotlyjs="cdn", full_html=False, config=cfg, default_height=h, default_width="100%")
+    b = fig_b.to_html(include_plotlyjs=False, full_html=False, config=cfg, default_height=h, default_width="100%")
+    html = f"""
+<style>
+ body{{margin:0;background:transparent;font-family:sans-serif}}
+ #w{{position:relative;height:{h}px;overflow:hidden;border-radius:14px;cursor:ew-resize;touch-action:none;user-select:none}}
+ .l{{position:absolute;inset:0}} #top{{clip-path:inset(0 50% 0 0)}}
+ #bar{{position:absolute;top:0;bottom:0;left:50%;width:3px;background:#fff;box-shadow:0 0 8px #000}}
+ #knob{{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;
+        background:#fff;color:#0b1020;display:flex;align-items:center;justify-content:center;font-weight:700}}
+ .tag{{position:absolute;top:12px;padding:6px 12px;border-radius:20px;background:rgba(11,16,32,.85);color:#fff;font-size:15px}}
+</style>
+<div id="w"><div class="l">{b}</div><div class="l" id="top">{a}</div>
+ <div id="bar"></div><div id="knob">⇔</div>
+ <span class="tag" style="left:12px">◀ {label_a}</span><span class="tag" style="right:12px">{label_b} ▶</span></div>
+<script>
+ const w=document.getElementById('w');let down=false;
+ function set(x){{const r=w.getBoundingClientRect();const p=Math.min(98,Math.max(2,(x-r.left)/r.width*100));
+  document.getElementById('top').style.clipPath=`inset(0 ${{100-p}}% 0 0)`;
+  document.getElementById('bar').style.left=p+'%';document.getElementById('knob').style.left=p+'%';}}
+ w.addEventListener('pointerdown',e=>{{down=true;set(e.clientX)}});
+ window.addEventListener('pointerup',()=>down=false);
+ w.addEventListener('pointermove',e=>{{if(down)set(e.clientX)}});
+</script>"""
+    components.html(html, height=h + 10)
+
+
+def before_after():
+    st.title("Было и стало")
+    st.caption("Тяните шторку: слева 1981–1990, справа 2016–2025. Цвет — аномалия средней годовой температуры к норме 1981–2010.")
+    cy = X["cy"]
+    dec = lambda a, b: cy[cy.year.between(a, b)].groupby("cell", as_index=False).t_anom.mean()
+    d1, d2 = dec(1981, 1990), dec(2016, 2025)
+    lim = [-1.5, 1.5]
+    curtain(grid_map(d1, "t_anom", DIVERGING, lim, "Δt, °C"), grid_map(d2, "t_anom", DIVERGING, lim, "Δt, °C"),
+            "1981–1990", "2016–2025")
+    diff = d2.t_anom - d1.t_anom
+    c = st.columns(3)
+    c[0].metric("Средний прирост", f"{num(diff.mean(), 2, True)} °C")
+    c[1].metric("Максимум по ячейке", f"{num(diff.max(), 2, True)} °C")
+    c[2].metric("Потеплело ячеек", f"{(diff > 0).mean():.0%}")
+    st.subheader("Областные центры: 1950-е против 2010-х (ERA5)")
+    ca = X["city_annual"]
+    t = pd.DataFrame({"1951–1960": ca[ca.year.between(1951, 1960)].groupby("city").tmean.mean(),
+                      "2011–2020": ca[ca.year.between(2011, 2020)].groupby("city").tmean.mean()}).reindex(CITY_ORDER)
+    fig = go.Figure([go.Bar(name="1951–1960", x=t.index, y=t["1951–1960"], marker_color=COLD),
+                     go.Bar(name="2011–2020", x=t.index, y=t["2011–2020"], marker_color=WARM, cliponaxis=False,
+                            text=[f"{num(v, 1, True)} °C" for v in t["2011–2020"] - t["1951–1960"]], textposition="outside")])
+    st.plotly_chart(style(fig, 400).update_layout(barmode="group", yaxis_title="средняя годовая t, °C"), width="stretch")
+    with st.expander("Две карты рядом"):
+        l, r = st.columns(2)
+        l.plotly_chart(grid_map(d1, "t_anom", DIVERGING, lim, "Δt, °C", zoom=5.1, h=380), width="stretch", key="m1")
+        r.plotly_chart(grid_map(d2, "t_anom", DIVERGING, lim, "Δt, °C", zoom=5.1, h=380), width="stretch", key="m2")
+
+
+def stripes_page():
+    st.title("Полосы потепления")
+    st.caption("Warming stripes (идея Эда Хокинса): каждая полоса — один год, цвет — отклонение средней годовой температуры "
+               "от нормы 1951–1980. Синие — холоднее нормы, красные — теплее. Реанализ ERA5, 1940–2025.")
+    st.plotly_chart(stripes(city_anom(), "Кыргызстан (среднее по 7 областным центрам)", h=320), width="stretch")
+    city = st.selectbox("Город", CITY_ORDER)
+    st.plotly_chart(stripes(city_anom(city), city, h=220), width="stretch")
+    with st.expander("Все города"):
+        for c in CITY_ORDER:
+            st.plotly_chart(stripes(city_anom(c), c, h=120), width="stretch", key=f"s_{c}")
+
+
+def forecast_page():
+    st.title("Прогноз до 2050 года")
+    fc, met = X["fc"], X["metrics"]
+    models = [c for c in fc.columns if c not in ("year", "fact")]
+    best = S["best_model"]
+    c = st.columns(3)
+    kpi(c[0], f"{num(S['fc2035'], 1, True)} °C", "аномалия в 2035 году", f"лучшая модель: {best}")
+    kpi(c[1], f"{num(S['fc2050'], 1, True)} °C", "аномалия в 2050 году", "к норме 1951–1980, 7 областных центров")
+    kpi(c[2], f"{num(S['best_mae'], 2)} °C", "средняя ошибка (MAE) на 2011–2025", "годы, которых модель не видела", color=COLD)
+    st.write("")
+    show = st.multiselect("Модели", models, default=models)
+    f = fc[fc.fact.notna()]
+    fig = go.Figure(go.Bar(x=f.year, y=f.fact, marker_color=np.where(f.fact > 0, "#8d3b2e", "#2e5a86"), name="факт"))
+    palette = dict(zip(models, [WARM, "#ffd166", "#7ccf8a", "#c77dff", "#4aa3ff"]))
+    for m in show:
+        p = fc[fc[m].notna()]
+        fig.add_scatter(x=p.year, y=p[m], name=m, line=dict(color=palette[m], width=4 if m == best else 2))
+    fut = fc[fc.year > 2025]
+    sd = 1.96 * S["fc_sd"]
+    fig.add_scatter(x=list(fut.year) + list(fut.year[::-1]), y=list(fut[best] + sd) + list((fut[best] - sd)[::-1]),
+                    fill="toself", fillcolor="rgba(255,107,74,.15)", line=dict(width=0), name="95% интервал", hoverinfo="skip")
+    fig.add_vrect(x0=2010.5, x1=2025.5, fillcolor="#ffffff", opacity=.05, line_width=0,
+                  annotation_text="проверка 2011–2025", annotation_position="top left")
+    st.plotly_chart(style(fig, 470).update_layout(yaxis_title="Δt к норме 1951–1980, °C"), width="stretch")
+    l, r = st.columns([1, 1.25])
+    with l:
+        st.subheader("Точность на 2011–2025")
+        t = met.set_index("model")[["MAE", "RMSE", "R2", "bias"]]
+        t.columns = ["MAE, °C", "RMSE, °C", "R²", "Смещение, °C"]
+        st.dataframe(t.style.format("{:.3f}").highlight_min(subset=["MAE, °C", "RMSE, °C"], color="#2a5a3a"), width="stretch")
+        st.caption("Обучение на 1940–2010, проверка на 15 последних годах. Деревья (Random Forest, бустинг) не экстраполируют "
+                   "за пределы значений из обучения и «упираются в потолок»; линейный тренд и ARIMA со сносом переносят рост дальше.")
+        st.subheader("Областные центры")
+        cs = X["city_stats"].reindex(CITY_ORDER)
+        cell = lambda y: [f"{num(a, 1, True)} ({num(lo, 1, True)}…{num(hi, 1, True)})"
+                          for a, lo, hi in zip(cs[f"fc{y}"], cs[f"fc{y}_lo"], cs[f"fc{y}_hi"])]
+        st.dataframe(pd.DataFrame({"2035, °C": cell(2035), "2050, °C": cell(2050)}, index=cs.index), width="stretch")
+        st.caption("Линейный тренд 1975–2025, аномалия к норме 1951–1980, в скобках 95% интервал прогноза.")
+    with r:
+        yr = st.segmented_control("Карта прогноза", [2035, 2050], default=2035) or 2035
+        cs = X["cs"].assign(fc=lambda d: d[f"fc{yr}"].round(2))
+        st.plotly_chart(grid_map(cs, "fc", DIVERGING, [-2.5, 2.5], "Δt, °C", zoom=5.6, h=470, hover={"elev": True}), width="stretch")
+        st.caption("Продление линейного тренда каждой ячейки (1981–2025), аномалия к норме 1981–2010.")
+
+
+def clusters_page():
+    st.title("Климатические зоны")
+    st.caption(f"KMeans по 6 признакам ячейки (тренд средней и минимальной t, высота, норма t, осадков и доли снега); "
+               f"число кластеров K = {S['K']} выбрано по коэффициенту силуэта.")
+    info = {z["cluster"]: z for z in X["clusters"]}
+    pal = ["#ffd166", "#ff6b4a", "#c77dff", "#4aa3ff", "#7ccf8a", "#e3e3e3"]
+    label = {c: f"{c}. {z['name']}" for c, z in info.items()}
+    cs = X["cs"].assign(zone=lambda d: d.cluster.map(label))
+    colors = {label[c]: pal[i] for i, c in enumerate(sorted(info))}
+    l, r = st.columns([1.6, 1])
+    with l:
+        st.plotly_chart(grid_map(cs, "zone", None, None, "Зона", zoom=5.9, h=560, cats=colors,
+                                 hover={"elev": True, "tr_tmean": ":.2f"}), width="stretch")
+    with r:
+        for i, c in enumerate(sorted(info)):
+            z = info[c]
+            st.markdown(
+                f'<div class="zone" style="border-left:6px solid {pal[i]}"><b>{label[c]}</b><br>'
+                f'<span class="src">{z["cells"]} ячеек · высота ~{z["elev"]} м · норма {num(z["norm_t"])} °C · '
+                f'осадки {z["precip"]} мм/год · снег {num(z["snow_share"])}% осадков</span><br>'
+                f'Теплеет на <b style="color:{WARM}">{num(z["trend"], 2, True)} °C/10 лет</b>, '
+                f'ночные минимумы — на {num(z["trend_tmin"], 2, True)}</div>', unsafe_allow_html=True)
+    prof = pd.DataFrame(X["clusters"]).set_index("cluster").sort_index()
+    fig = go.Figure(go.Bar(x=[label[c] for c in prof.index], y=prof.trend, marker_color=pal[:len(prof)], cliponaxis=False,
+                           text=[num(v, 2, True) for v in prof.trend], textposition="outside"))
+    st.plotly_chart(style(fig, 320, False).update_layout(title="Скорость потепления зон, °C/10 лет"), width="stretch")
+
+
+def about():
+    st.title("О проекте")
+    st.markdown("""
+**Тема:** анализ и прогнозирование потепления климата в Кыргызстане по открытым данным с применением методов машинного обучения.
+СРС по дисциплине «Научные вычисления с использованием ПО», преподаватель — Мукашева.
+
+#### Данные
+| Набор | Период | Разрешение | Показатели |
+|---|---|---|---|
+| NASA POWER (реанализ MERRA-2) | 1981–2025, помесячно | 0,5° × 0,625°, 80 ячеек | t средняя, max, min, осадки, снегопад |
+| Open-Meteo, реанализ ERA5 (ECMWF) | 1940–2025, посуточно | 7 областных центров | t средняя, осадки, снегопад |
+| geoBoundaries (CC BY 4.0) | — | границы страны и областей | — |
+
+Сетку ERA5 с 1940 года через бесплатный Open-Meteo не скачать: одна точка за 86 лет стоит ~1100 запросов при лимите 10 000 в сутки.
+Поэтому сетка взята из MERRA-2 (с 1981 года), а длинные ряды с 1940 года — из ERA5 по областным центрам.
+
+#### Методы
+1. Описательная статистика, климатология по месяцам.
+2. Проверка гипотез: t-тест Уэлча (1951–1980 против 1991–2020), Манна–Уитни, парный t-тест по ячейкам, τ Кендалла.
+3. Корреляционный анализ (Пирсон, Спирмен): тренд, высота, координаты, норма.
+4. Временные ряды: линейный тренд, сезонные тренды, STL-разложение.
+5. Регрессия МНК: тренд ячейки ~ высота + широта + долгота.
+6. Кластеризация KMeans с выбором K по силуэту.
+7. Прогноз: линейная регрессия, ARIMA, Random Forest, градиентный бустинг, гибрид; проверка на 2011–2025 (MAE, RMSE, R²).
+
+Код анализа — `analysis.ipynb`, загрузка данных — `scripts/`. Инструменты: Python, pandas, SciPy, statsmodels, scikit-learn, Plotly, Streamlit.
+
+#### Ограничения
+Реанализы — модельные данные, а не наблюдения станций; в горах осадки и снег в них неточны. Прогноз — продление
+статистического тренда, а не климатическая модель: сценарии выбросов он не учитывает.
+
+#### Автор
+Студент, СРС, декабрь 2026 г.
+""")
+
+
+pg = st.navigation([
+    st.Page(home, title="Главная", icon=":material/home:", default=True),
+    st.Page(map_page, title="Карта", icon=":material/map:", url_path="map"),
+    st.Page(city_page, title="Мой город", icon=":material/location_city:", url_path="city"),
+    st.Page(before_after, title="Было и стало", icon=":material/compare:", url_path="compare"),
+    st.Page(stripes_page, title="Полосы потепления", icon=":material/view_week:", url_path="stripes"),
+    st.Page(forecast_page, title="Прогноз", icon=":material/trending_up:", url_path="forecast"),
+    st.Page(clusters_page, title="Кластеры", icon=":material/hub:", url_path="clusters"),
+    st.Page(about, title="О проекте", icon=":material/info:", url_path="about"),
+])
+pg.run()
