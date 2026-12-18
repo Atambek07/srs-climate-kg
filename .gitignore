@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+data/raw/power_*.json
+data/raw/era5_city_*.json
