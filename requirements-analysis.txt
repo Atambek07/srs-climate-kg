@@ -11,3 +11,8 @@ jupyter
 nbconvert
 ipykernel
 playwright  # только для scripts/screenshots.py, браузер — системный Chrome
+pytest
+ruff
+qrcode[pil]
+python-pptx
+python-docx

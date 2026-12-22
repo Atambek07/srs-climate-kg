@@ -5,7 +5,9 @@ python scripts/screenshots.py [http://localhost:8517] [путь к chrome]
 import os
 import sys
 from pathlib import Path
-from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from playwright.sync_api import sync_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8517"
 CHROME = sys.argv[2] if len(sys.argv) > 2 else "/usr/bin/google-chrome"
@@ -55,8 +57,10 @@ with sync_playwright() as p:
             print("ОШИБКА на странице", path, exc.first.inner_text()[:500])
         shot(page, name)
     # анимация карты: включаем переключатель и снимаем первый кадр с кнопкой ▶
-    page.goto(f"{URL}/map"); settle(page)
-    page.get_by_text("Анимация 1981 → 2025").click(); settle(page)
+    page.goto(f"{URL}/map")
+    settle(page)
+    page.get_by_text("Анимация 1981 → 2025").click()
+    settle(page)
     shot(page, "02b_karta_animaciya")
     b.close()
     if errors:

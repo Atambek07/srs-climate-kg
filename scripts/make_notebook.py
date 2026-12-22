@@ -2,6 +2,7 @@
 .venv/bin/jupyter nbconvert --to notebook --execute --inplace analysis.ipynb
 Ноутбук считает всю аналитику, сохраняет рисунки в figures/ и лёгкие данные для приложения в data/app/."""
 from pathlib import Path
+
 import nbformat as nbf
 
 ROOT = Path(__file__).resolve().parents[1]

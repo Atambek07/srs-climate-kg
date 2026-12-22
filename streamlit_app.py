@@ -7,9 +7,9 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from plotly.offline import get_plotlyjs_version
 import streamlit as st
 import streamlit.components.v1 as components
+from plotly.offline import get_plotlyjs_version
 
 st.set_page_config(page_title="Потепление в Кыргызстане", page_icon="🌡️", layout="wide")
 D = Path(__file__).parent / "data"
@@ -371,7 +371,7 @@ def forecast_page():
     show = st.multiselect("Модели", models, default=list(dict.fromkeys([best, S["best_ml"], "Персистенция"])))
     f = fc[fc.fact.notna()]
     fig = go.Figure(go.Bar(x=f.year, y=f.fact, marker_color=np.where(f.fact > 0, "#8d3b2e", "#2e5a86"), name="факт"))
-    palette = dict(zip(models, [WARM, "#ffd166", "#7ccf8a", "#c77dff", "#4aa3ff", "#e3a948", "#8a93ab", "#ff9fb2"]))
+    palette = dict(zip(models, [WARM, "#ffd166", "#7ccf8a", "#c77dff", "#4aa3ff", "#e3a948", "#8a93ab", "#ff9fb2"], strict=True))
     fut = fc[fc.year > 2025]
     fig.add_scatter(x=list(fut.year) + list(fut.year[::-1]), y=list(fut.hi) + list(fut.lo[::-1]),
                     fill="toself", fillcolor="rgba(255,107,74,.15)", line=dict(width=0),
@@ -396,7 +396,7 @@ def forecast_page():
         st.subheader("Областные центры")
         cs = X["city_stats"].reindex(CITY_ORDER)
         cell = lambda y: [f"{num(a, 1, True)} ({num(lo, 1, True)}…{num(hi, 1, True)})"
-                          for a, lo, hi in zip(cs[f"fc{y}"], cs[f"fc{y}_lo"], cs[f"fc{y}_hi"])]
+                          for a, lo, hi in zip(cs[f"fc{y}"], cs[f"fc{y}_lo"], cs[f"fc{y}_hi"], strict=True)]
         st.dataframe(pd.DataFrame({"2035, °C": cell(2035), "2050, °C": cell(2050)}, index=cs.index.rename("город")),
                      width="stretch")
         st.caption("Линейный тренд 1975–2025, аномалия к норме 1951–1980, в скобках 95% интервал прогноза.")

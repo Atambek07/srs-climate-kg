@@ -1,8 +1,11 @@
 """Суточные ряды ERA5 (Open-Meteo Archive) для 7 областных центров, 1940–2025.
 Один город за 86 лет стоит ~670 «вызовов» при лимите 600/мин, 5000/ч, 10000/сут,
 поэтому — по одному запросу с паузами, ожиданием при 429 и докачкой по кешу."""
-import json, time, sys
+import json
+import sys
+import time
 from pathlib import Path
+
 import requests
 
 RAW = Path(__file__).resolve().parents[1] / "data/raw"

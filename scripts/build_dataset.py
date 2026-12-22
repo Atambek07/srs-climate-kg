@@ -1,11 +1,13 @@
 """Сырые ответы POWER/ERA5 → data/grid_monthly.parquet, grid_annual.parquet,
 cells.geojson (ячейки, обрезанные по границе), kg_border.geojson, kg_regions.geojson,
 cities.csv, city_monthly.parquet, city_annual.parquet."""
-import calendar, json
+import calendar
+import json
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from shapely.geometry import box, shape, mapping
+from shapely.geometry import box, mapping, shape
 from shapely.geometry.polygon import orient
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +64,7 @@ def build_grid():
     cells = pd.DataFrame(cells)
     json.dump({"type": "FeatureCollection", "features": feats}, open(OUT / "cells.geojson", "w"))
     df = df.merge(cells, on=["lat", "lon"])
-    days = np.array([calendar.monthrange(y, m)[1] for y, m in zip(df.year, df.month)])
+    days = np.array([calendar.monthrange(y, m)[1] for y, m in zip(df.year, df.month, strict=True)])
     for c in ("precip", "snow"):  # мм/сутки → мм за месяц
         df[c] = (df[c] * days).round(1)
     df = df[["cell", "lat", "lon", "elev", "year", "month", "tmean", "tmax", "tmin", "precip", "snow"]]
@@ -110,7 +112,8 @@ def build_cities(cells):
         m.insert(0, "city", name)
         m["elev"] = d["elevation"]
         frames.append(m)
-    pd.concat(daily).round({"tmean": 1, "precip": 1, "snow": 1}).to_parquet(OUT / "city_daily.parquet", index=False)  # для климатических дней
+    # суточные ряды — для климатических дней
+    pd.concat(daily).round({"tmean": 1, "precip": 1, "snow": 1}).to_parquet(OUT / "city_daily.parquet", index=False)
     cm = pd.concat(frames).round(2)
     cm.to_parquet(OUT / "city_monthly.parquet", index=False)
     ca = cm.groupby(["city", "year"]).agg(tmean=("tmean", "mean"), precip=("precip", "sum"),
