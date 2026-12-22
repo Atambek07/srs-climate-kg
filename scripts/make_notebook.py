@@ -25,7 +25,9 @@ md("""
 4. анализ временных рядов (тренд, сезонность, STL-разложение);
 5. регрессионный анализ (МНК, statsmodels);
 6. кластеризация (KMeans + силуэт);
-7. прогноз с машинным обучением (линейная регрессия, ARIMA, Random Forest, градиентный бустинг) с оценкой точности на отложенной выборке.
+7. прогноз с машинным обучением (ARIMA, Random Forest, градиентный бустинг, гибрид) в сравнении с базовыми моделями (персистенция, климатология, линейный тренд) по скользящей проверке.
+
+Дополнительно: сравнение двух реанализов и станции Бишкек, сравнение с сушей планеты, ограничения (автокорреляция, множественные сравнения).
 """)
 
 code("""
@@ -225,18 +227,30 @@ prof = cells.groupby("cluster").agg(ячеек=("elev", "size"), высота=("
 print("K =", K); display(prof.round(2))
 """)
 
-md("## 8. Прогноз: сравнение моделей")
+md("## 8. Прогноз: базовые модели и скользящая проверка")
 md("""
 Ряд — средняя годовая температура по 7 областным центрам (ERA5, 1940–2025) в виде аномалии к норме 1951–1980.
-Обучение — 1940–2010, проверка — 2011–2025 (15 лет, модели этих лет не видят). Сравниваем:
-линейный тренд, ARIMA(1,1,1) со сносом, Random Forest и градиентный бустинг на лагах ряда (рекурсивный прогноз),
-и гибрид «линейный тренд + бустинг по остаткам».
+
+**Модели.** Базовые: персистенция (значение последнего года обучения), климатология (среднее последних 10 лет обучения),
+линейный тренд с 1940 г. и с 1975 г. Сложные: ARIMA(1,1,1) со сносом, Random Forest и градиентный бустинг на лагах ряда
+(рекурсивный прогноз), гибрид «тренд с 1940 + бустинг по остаткам».
+
+**Скользящая проверка (backtest).** Три точки старта: 1990, 2000, 2010. Модель учится только на годах до старта
+и прогнозирует следующие 10 лет (для 2010 — 15 лет, до 2025). Лучшая модель — с наименьшей средней MAE по трём окнам,
+а не по одному разбиению.
+
+**Интервал прогноза растёт с горизонтом.** Для линейного тренда — интервал предсказания МНК (statsmodels, `obs_ci`).
+Для остальных моделей — по ошибкам backtest: средний квадрат ошибки на горизонте h аппроксимируется как
+σ²(h) = a + b·h² (a, b ≥ 0: межгодовой шум + ошибка наклона), интервал ±1,96·σ(h).
 """)
 code("""
+from scipy.optimize import nnls
 nat = ca.groupby("year").tmean.mean()
 nat = (nat - nat.loc[NORM_C[0]:NORM_C[1]].mean()).rename("anom")
-TRAIN_END, H_END, LAGS = 2010, 2050, 5
-train, test = nat.loc[:TRAIN_END], nat.loc[TRAIN_END + 1:]
+H_END, LAGS = 2050, 5
+ORIGINS = {1990: 2000, 2000: 2010, 2010: 2025}   # обучение до года старта включительно, проверка — до второго года
+BASE = ["Персистенция", "Климатология 10 лет", "Тренд с 1940", "Тренд с 1975"]
+ML = ["ARIMA(1,1,1)", "Random Forest", "Градиентный бустинг", "Тренд + бустинг"]
 
 def lag_frame(s):
     df = pd.DataFrame({f"lag{i}": s.shift(i) for i in range(1, LAGS + 1)})
@@ -252,11 +266,18 @@ def recursive(model, hist, years):
         h.loc[y] = model.predict(pd.DataFrame([row]))[0]
     return h.loc[years]
 
+def trend_from(s, start):
+    h = s.loc[start:]
+    return sm.OLS(h.values, sm.add_constant(h.index.values.astype(float))).fit()
+
+def design(years):
+    return sm.add_constant(np.asarray(years, dtype=float), has_constant="add")
+
 def fit_predict(s, years):
-    out = {}
-    X = s.index.values[:, None]
-    lr = LinearRegression().fit(X, s.values)
-    out["Линейный тренд"] = pd.Series(lr.predict(np.array(years)[:, None]), index=years)
+    out = {"Персистенция": pd.Series(s.iloc[-1], index=years),
+           "Климатология 10 лет": pd.Series(s.iloc[-10:].mean(), index=years)}
+    for start in (1940, 1975):
+        out[f"Тренд с {start}"] = pd.Series(trend_from(s, start).predict(design(years)), index=years)
     ar = ARIMA(s.values, order=(1, 1, 1), trend="t").fit()
     out["ARIMA(1,1,1)"] = pd.Series(ar.forecast(len(years)), index=years)
     L = lag_frame(s)
@@ -265,30 +286,74 @@ def fit_predict(s, years):
     gb = GradientBoostingRegressor(n_estimators=300, max_depth=2, learning_rate=.05, random_state=0).fit(L, s.loc[L.index])
     out["Градиентный бустинг"] = recursive(gb, s, years)
     # гибрид: тренд объясняет рост (деревья не экстраполируют), бустинг — колебания остатков
-    resid = s - lr.predict(X)
+    resid = s - trend_from(s, s.index[0]).predict(design(s.index))
     Lr = lag_frame(resid)
     gbr = GradientBoostingRegressor(n_estimators=200, max_depth=2, learning_rate=.05, random_state=0).fit(Lr, resid.loc[Lr.index])
-    out["Тренд + бустинг"] = out["Линейный тренд"] + recursive(gbr, resid, years)
+    out["Тренд + бустинг"] = out["Тренд с 1940"] + recursive(gbr, resid, years)
     return out
 
-pred_test = fit_predict(train, list(test.index))
-metrics = pd.DataFrame({m: dict(MAE=mean_absolute_error(test, p), RMSE=mean_squared_error(test, p) ** .5,
-                                R2=r2_score(test, p), bias=(p - test).mean()) for m, p in pred_test.items()}).T.sort_values("MAE")
-display(metrics.round(3))
-best = metrics.index[0]; print("Лучшая модель на 2011–2025:", best)
+rows, errs, bt_pred = [], [], {}
+for o, end in ORIGINS.items():
+    te = nat.loc[o + 1:end]
+    bt_pred[o] = fit_predict(nat.loc[:o], list(te.index))
+    for m, p in bt_pred[o].items():
+        rows.append(dict(model=m, window=f"{o + 1}–{end}", MAE=mean_absolute_error(te, p)))
+        errs += [dict(model=m, origin=o, h=int(y - o), err=float(p.loc[y] - te.loc[y])) for y in te.index]
+bt, errs = pd.DataFrame(rows), pd.DataFrame(errs)
+bt_wide = bt.pivot(index="model", columns="window", values="MAE")
+bt_wide["среднее"] = bt_wide.mean(axis=1)
+bt_wide = bt_wide.sort_values("среднее")
+display(bt_wide.round(3))
+best = bt_wide.index[0]
+best_ml = bt_wide.loc[ML, "среднее"].idxmin()
+mae_t75, mae_ml = bt_wide.loc["Тренд с 1975", "среднее"], bt_wide.loc[best_ml, "среднее"]
+print(f"Лучшая по средней MAE backtest: {best} ({bt_wide.loc[best, 'среднее']:.3f} °C)")
+print(f"Тренд с 1975: {mae_t75:.3f} °C; лучшая сложная модель ({best_ml}): {mae_ml:.3f} °C")
+if mae_ml >= mae_t75:
+    print("Вывод: на 45–85 годовых точках сложные модели не превосходят линейный тренд с 1975 г.; "
+          "ML полезен для описания колебаний, а не долгосрочного роста.")
+else:
+    print(f"Вывод: {best_ml} точнее тренда с 1975 г. на {mae_t75 - mae_ml:.3f} °C по средней MAE трёх окон.")
 """)
 code("""
-# переобучаем на всём ряду и прогнозируем до 2050
+# σ(h) по ошибкам backtest: MSE(h) ≈ a + b·h², a, b ≥ 0
+mse_h = errs.assign(e2=errs.err ** 2).groupby(["model", "h"]).e2.mean()
+def sigma_h(model, hs):
+    m = mse_h.loc[model]
+    (a, b), _ = nnls(np.c_[np.ones(len(m)), m.index.values.astype(float) ** 2], m.values)
+    return np.sqrt(a + b * np.asarray(hs, dtype=float) ** 2)
+
 years_f = list(range(2026, H_END + 1))
 pred_f = fit_predict(nat, years_f)
-resid_sd = (test - pred_test[best]).std()
+if best.startswith("Тренд с "):
+    # МНК не учитывает автокорреляцию: берём более широкий из интервала МНК и интервала по ошибкам backtest
+    fr = trend_from(nat, int(best[-4:])).get_prediction(design(years_f)).summary_frame(alpha=.05)
+    sd = 1.96 * sigma_h(best, np.array(years_f) - 2025)
+    lo = np.minimum(fr.obs_ci_lower.values, pred_f[best].values - sd)
+    hi = np.maximum(fr.obs_ci_upper.values, pred_f[best].values + sd)
+    band_src = "шире из двух: интервал МНК и ошибки backtest"
+else:
+    sd = sigma_h(best, np.array(years_f) - 2025)
+    lo, hi = pred_f[best].values - 1.96 * sd, pred_f[best].values + 1.96 * sd
+    band_src = "ошибки backtest, σ²(h) = a + b·h²"
+band = pd.DataFrame({"lo": lo, "hi": hi}, index=years_f)
+print(f"{best}: 2035 → {pred_f[best].loc[2035]:+.2f} [{band.lo[2035]:+.2f}; {band.hi[2035]:+.2f}], "
+      f"2050 → {pred_f[best].loc[2050]:+.2f} [{band.lo[2050]:+.2f}; {band.hi[2050]:+.2f}] ({band_src})")
+print("Для сравнения, ±1,96·σ(h) по backtest для тренда с 1975 на 2035 и 2050:",
+      np.round(1.96 * sigma_h("Тренд с 1975", [10, 25]), 2))
+# чувствительность к рекордному 2025 году: та же модель без него
+p_no25 = fit_predict(nat.loc[:2024], list(range(2025, 2036)))[best].loc[2035]
+sens_2025 = float(pred_f[best].loc[2035] - p_no25)
+print(f"Без 2025 г. прогноз на 2035: {p_no25:+.2f} °C, разница {sens_2025:+.2f} °C"
+      + (" — больше 0,2 °C, прогноз чувствителен к рекорду" if abs(sens_2025) > .2 else " — в пределах 0,2 °C"))
+
 fig, ax = plt.subplots(figsize=(11, 4.5))
 ax.bar(nat.index, nat, color=np.where(nat > 0, "#c0392b", "#2c7fb8"), alpha=.55, width=.9, label="факт (аномалия)")
 for m, p in pred_f.items():
-    ax.plot(p.index, p, lw=2.5 if m == best else 1.2, label=m)
-ax.fill_between(years_f, pred_f[best] - 1.96 * resid_sd, pred_f[best] + 1.96 * resid_sd, alpha=.15, color="C0")
+    ax.plot(p.index, p, lw=2.5 if m == best else 1, label=m)
+ax.fill_between(years_f, band.lo, band.hi, alpha=.15, color="C0", label="95% интервал (лучшая)")
 ax.axvline(2025.5, c="k", lw=.8, ls="--")
-ax.set(title="Аномалия средней годовой t по 7 областным центрам к норме 1951–1980 и прогноз", ylabel="°C"); ax.legend(ncol=3, fontsize=8)
+ax.set(title="Аномалия средней годовой t по 7 областным центрам к норме 1951–1980 и прогноз", ylabel="°C"); ax.legend(ncol=3, fontsize=7)
 plt.tight_layout(); plt.savefig(FIG / "05_forecast.png"); plt.show()
 print({m: round(float(p.loc[2035]), 2) for m, p in pred_f.items()})
 """)
@@ -343,6 +408,125 @@ dd = {k: float((cmp_[k]["2016–2025"] - cmp_[k]["1951–1980"]).mean()) for k i
 print({k: round(v, 1) for k, v in dd.items()})
 """)
 
+md("## 11. Два реанализа и метеостанция")
+md("""
+Для 7 городов сравниваем ERA5 (точка города) и ячейку MERRA-2, в которую попадает город (`cities.csv:cell`), за 1981–2025.
+Ячейки в среднем стоят выше городов, поэтому сравниваем **аномалии к своей норме 1981–2010**, а не абсолютную температуру.
+Дополнительно — открытый ряд станции Бишкек (WMO 38353, Meteostat, только полные годы).
+""")
+code("""
+both = (ca[ca.year >= 1981].merge(cities[["city", "cell"]], on="city").rename(columns={"tmean": "t_era5"})
+        .merge(ga[["cell", "year", "tmean"]].rename(columns={"tmean": "t_merra"}), on=["cell", "year"]))
+anom = lambda s: s - s.loc[NORM_G[0]:NORM_G[1]].mean()
+rows = []
+for city, g in both.groupby("city"):
+    g = g.set_index("year")
+    a, b = anom(g.t_era5), anom(g.t_merra)
+    te, tm = stats.linregress(a.index, a).slope * 10, stats.linregress(b.index, b).slope * 10
+    rows.append(dict(city=city, elev_city=int(g.elev.iloc[0]), elev_cell=int(cells.loc[g.cell.iloc[0], "elev"]),
+                     trend_era5=te, trend_merra=tm, diff=te - tm, r=stats.pearsonr(a, b)[0]))
+src = pd.DataFrame(rows).set_index("city")
+display(src.round(2))
+print(f"Ячейки выше городов в среднем на {(src.elev_cell - src.elev_city).mean():.0f} м; "
+      f"r годовых аномалий {src.r.min():.2f}–{src.r.max():.2f} (среднее {src.r.mean():.2f}); "
+      f"тренд ERA5 {src.trend_era5.mean():.2f}, MERRA-2 {src.trend_merra.mean():.2f} °C/10 лет")
+""")
+code("""
+ms = pd.read_csv(DATA / "raw/ext/meteostat_38353_monthly.csv.gz", header=None,
+                 names=["year", "month", "tavg", "tmin", "tmax", "prcp", "wspd", "pres", "tsun"])
+mc = ms.dropna(subset=["tavg"]).groupby("year").tavg.agg(["mean", "count"])
+station = mc[mc["count"] == 12]["mean"]
+bk = ca[ca.city == "Бишкек"].set_index("year").tmean
+yrs = station.index.intersection(bk.index)
+st_a, er_a = anom(station.loc[yrs]), anom(bk.loc[yrs])
+r_st = stats.pearsonr(st_a, er_a)[0]
+y75 = yrs[yrs >= 1975]
+tr_st, tr_er = (stats.linregress(y75, s.loc[y75]).slope * 10 for s in (station, bk))
+print(f"Станция Бишкек: {len(yrs)} полных лет ({yrs.min()}–{yrs.max()}, пропуски: "
+      f"{sorted(set(range(yrs.min(), yrs.max() + 1)) - set(yrs))})")
+print(f"r годовых аномалий станция ↔ ERA5 = {r_st:.2f}; тренд {y75.min()}–{y75.max()}: станция {tr_st:+.2f}, ERA5 {tr_er:+.2f} °C/10 лет; "
+      f"средняя разница ERA5 − станция {(bk.loc[yrs] - station.loc[yrs]).mean():+.1f} °C")
+""")
+
+md("## 12. Сравнение с сушей планеты")
+md("""
+Годовые аномалии температуры суши: NOAA NCEI Climate at a Glance (NOAAGlobalTemp, суша, 1850–2025) и Berkeley Earth
+(Global Land, до 2024). Тренд считаем сами МНК за те же годы, что и у наших рядов. Сравнение — только с сушей:
+над океаном потепление медленнее, и сравнение суши Кыргызстана со «средним по миру» завышало бы разницу.
+""")
+code("""
+noaa = pd.read_csv(DATA / "raw/ext/noaa_land.csv", comment="#")
+na = noaa.assign(year=noaa.Date // 100).groupby("year")["Departure from Average"].agg(["mean", "count"])
+na = na[na["count"] == 12]["mean"]
+be = pd.read_csv(DATA / "raw/ext/be_land_summary.txt", comment="%", sep=r"\\s+", header=None).set_index(0)[1]
+slope = lambda s, a, b: stats.linregress(s.loc[a:b].index, s.loc[a:b].values).slope * 10
+land = dict(noaa_1975=slope(na, 1975, 2025), noaa_1981=slope(na, 1981, 2025),
+            be_1975=slope(be, 1975, 2024), be_1981=slope(be, 1981, 2024))
+print({k: round(v, 2) for k, v in land.items()})
+print(f"Города (ERA5, 1975–2025): {city_reg[city_reg.period == '1975–2025'].trend.mean():.2f}; "
+      f"страна (MERRA-2, 1981–2025): {cells.tr_tmean.mean():.2f}; суша планеты 1975–2025: {land['noaa_1975']:.2f} (NOAA), "
+      f"1975–2024: {land['be_1975']:.2f} (Berkeley Earth) °C/10 лет")
+""")
+
+md("## 13. Ограничения и поправки")
+md("""
+- **Автокорреляция годовых рядов.** Соседние годы похожи, поэтому обычные p-значения t-теста и МНК оптимистичны.
+  Для трендов рядов страны и городов ниже — тест Манна–Кендалла с поправкой Хамеда–Рао (дисперсия S умножается на n/n*,
+  считается по значимым автокорреляциям рангов ряда без тренда Сена; n/n* < 1 не используем — поправка только
+  увеличивает p).
+- **Множественные сравнения.** Доля значимых ячеек посчитана без поправки; ниже — с поправкой Бенджамини–Хохберга (FDR 5%).
+  Соседние ячейки к тому же коррелированы между собой, так что 80 тестов не независимы.
+- **MERRA-2** — ячейка ~50 км, горный рельеф сглажен; осадки и снег в горах неточны.
+- **Ранний ERA5** (1940-е) усваивал мало наблюдений и менее надёжен.
+- **Прогноз** — статистическое продление ряда, а не климатическая модель: сценарии выбросов не учитываются.
+  Интервал МНК не учитывает автокорреляцию остатков, поэтому для тренда берётся более широкий из интервала МНК
+  и интервала по ошибкам скользящей проверки.
+""")
+code("""
+from statsmodels.stats.multitest import multipletests
+def mk_hamed_rao(x):
+    x = np.asarray(x, dtype=float); n = len(x)
+    i, j = np.triu_indices(n, 1)
+    s = np.sign(x[j] - x[i]).sum()
+    sen = np.median((x[j] - x[i]) / (j - i))
+    r = stats.rankdata(x - sen * np.arange(n)); r = r - r.mean()
+    k = np.arange(1, n)
+    acf = np.array([np.sum(r[:-kk] * r[kk:]) for kk in k]) / np.sum(r * r)
+    sig = np.abs(acf) > stats.norm.ppf(.975) / np.sqrt(n)
+    ratio = 1 + 2 / (n * (n - 1) * (n - 2)) * np.sum(((n - k) * (n - k - 1) * (n - k - 2) * acf)[sig])
+    var = n * (n - 1) * (2 * n + 5) / 18
+    z0 = (s - np.sign(s)) / np.sqrt(var)
+    z = (s - np.sign(s)) / np.sqrt(var * max(ratio, 1))  # консервативно: поправка только увеличивает p
+    return dict(n=n, sen=sen * 10, p_mk=2 * stats.norm.sf(abs(z0)), p_hr=2 * stats.norm.sf(abs(z)), n_ratio=ratio,
+                lag1=acf[0])
+
+grid_anom = ga.groupby("year").t_anom.mean()
+mk = pd.DataFrame({"города ERA5 1975–2025": mk_hamed_rao(nat.loc[1975:]),
+                   "города ERA5 1940–2025": mk_hamed_rao(nat),
+                   "сетка MERRA-2 1981–2025": mk_hamed_rao(grid_anom)}).T
+mk["p_ols"] = [stats.linregress(s.index, s.values).pvalue for s in (nat.loc[1975:], nat, grid_anom)]
+print(mk.to_string(float_format=lambda v: f"{v:.3g}"))
+fdr = multipletests(cells.p_tmean, alpha=.05, method="fdr_bh")[0]
+print(f"Значимых ячеек: без поправки {(cells.p_tmean < .05).mean():.0%}, с поправкой Бенджамини–Хохберга {fdr.mean():.0%}")
+""")
+code("""
+# тренды: показатель × источник × период — чтобы не смешивать периоды и источники
+trends_table = [
+    dict(показатель="средняя t", источник="ERA5, 7 областных центров", период="1940–2025", тренд=city_reg[city_reg.period == "1940–2025"].trend.mean()),
+    dict(показатель="средняя t", источник="ERA5, 7 областных центров", период="1975–2025", тренд=city_reg[city_reg.period == "1975–2025"].trend.mean()),
+    dict(показатель="средняя t (аномалия)", источник="ERA5, 7 областных центров", период="1981–2025", тренд=src.trend_era5.mean()),
+    dict(показатель="средняя t (аномалия)", источник="MERRA-2, ячейки 7 городов", период="1981–2025", тренд=src.trend_merra.mean()),
+    dict(показатель="средняя t", источник="MERRA-2, 80 ячеек (вся страна)", период="1981–2025", тренд=cells.tr_tmean.mean()),
+    dict(показатель="минимум месяца", источник="MERRA-2, 80 ячеек", период="1981–2025", тренд=cells.tr_tmin.mean()),
+    dict(показатель="максимум месяца", источник="MERRA-2, 80 ячеек", период="1981–2025", тренд=cells.tr_tmax.mean()),
+    dict(показатель="средняя t", источник="станция Бишкек (Meteostat)", период=f"{y75.min()}–{y75.max()}, полные годы", тренд=tr_st),
+    dict(показатель="средняя t", источник="ERA5, Бишкек", период=f"{y75.min()}–{y75.max()}, те же годы", тренд=tr_er),
+    dict(показатель="суша планеты", источник="NOAA NCEI", период="1975–2025", тренд=land["noaa_1975"]),
+    dict(показатель="суша планеты", источник="Berkeley Earth", период="1975–2024", тренд=land["be_1975"]),
+]
+display(pd.DataFrame(trends_table).round(2))
+""")
+
 md("## 10. Экспорт лёгких данных для приложения")
 code("""
 names = {}
@@ -365,10 +549,12 @@ creg.columns = ["trend_1940", "trend_1975"]
 tests.join(cfc).join(creg).reset_index().round(4).to_parquet(APP / "city_stats.parquet", index=False)
 fc = pd.DataFrame({"year": list(nat.index) + years_f})
 fc["fact"] = fc.year.map(nat)
-for m in pred_f:
-    fc[m] = fc.year.map(pd.concat([pred_test[m], pred_f[m]]))
+for m in pred_f:  # 2011–2025 — прогноз из окна backtest со стартом 2010, дальше — модель на всём ряду
+    fc[m] = fc.year.map(pd.concat([bt_pred[2010][m], pred_f[m]]))
+fc["lo"], fc["hi"] = fc.year.map(band.lo), fc.year.map(band.hi)
 fc.round(3).to_parquet(APP / "forecast_country.parquet", index=False)
-metrics.reset_index(names="model").round(3).to_parquet(APP / "metrics.parquet", index=False)
+bt_wide.reset_index().round(3).to_parquet(APP / "backtest.parquet", index=False)
+(src.reset_index().round(3)).to_parquet(APP / "sources_compare.parquet", index=False)
 
 c51 = ca[ca.year.between(*NORM_C)].groupby("city")[["tmean", "snow", "snow_share"]].mean()
 c_now = ca[ca.year.between(2016, 2025)].groupby("city")[["tmean", "snow", "snow_share"]].mean()
@@ -381,8 +567,11 @@ summary = dict(
     grid_sig_share=round(float((cells.p_tmean < .05).mean() * 100)),
     grid_warming=round(float(d.mean()), 2),
     fc2035=round(float(pred_f[best].loc[2035]), 2), fc2050=round(float(pred_f[best].loc[2050]), 2),
-    fc_sd=round(float(resid_sd), 2),
-    best_model=best, best_mae=round(float(metrics.loc[best, "MAE"]), 3),
+    fc2035_lo=round(float(band.lo[2035]), 2), fc2035_hi=round(float(band.hi[2035]), 2),
+    fc2050_lo=round(float(band.lo[2050]), 2), fc2050_hi=round(float(band.hi[2050]), 2),
+    fc_band=band_src, fc2035_no2025=round(float(p_no25), 2), sens_2025=round(sens_2025, 2),
+    best_model=best, best_mae=round(float(bt_wide.loc[best, "среднее"]), 3),
+    best_ml=best_ml, best_ml_mae=round(float(mae_ml), 3), trend75_mae=round(float(mae_t75), 3),
     hottest_year=int(nat.idxmax()), hottest_anom=round(float(nat.max()), 2),
     tmin_trend=round(float(cells.tr_tmin.mean()), 2), tmax_trend=round(float(cells.tr_tmax.mean()), 2),
     season_trends={k: round(float(v), 2) for k, v in season_tr.items()},
@@ -393,7 +582,15 @@ summary.update(
     iso_trend=round(float(iso_tr.slope * 10)), lapse=round(float(iso.lapse.mean()), 2),
     frost_change=round(dd["frost"], 1), warm_change=round(dd["warm"], 1), season_change=round(dd["season"], 1),
     spring_change=round(dd["spring"], 1),
-    global_trend=0.2,  # справочно: глобальная t, NASA GISTEMP v4, ≈0,2 °C/10 лет с конца 1970-х
+    global_land_trend=round(land["noaa_1975"], 2), global_land_trend_be=round(land["be_1975"], 2),
+    global_land_src="NOAA NCEI Climate at a Glance, суша, 1975–2025; Berkeley Earth Global Land, 1975–2024",
+    src_r=round(float(src.r.mean()), 2), src_r_min=round(float(src.r.min()), 2),
+    src_trend_era5=round(float(src.trend_era5.mean()), 2), src_trend_merra=round(float(src.trend_merra.mean()), 2),
+    src_elev_gap=round(float((src.elev_cell - src.elev_city).mean())),
+    station_r=round(float(r_st), 2), station_years=int(len(yrs)), station_trend=round(float(tr_st), 2),
+    station_era5_trend=round(float(tr_er), 2), station_period=f"{y75.min()}–{y75.max()}",
+    grid_sig_share_fdr=round(float(fdr.mean() * 100)),
+    mk_p_hr_1975=float(mk.loc["города ERA5 1975–2025", "p_hr"]), mk_p_hr_grid=float(mk.loc["сетка MERRA-2 1981–2025", "p_hr"]),
 )
 json.dump(summary, open(APP / "summary.json", "w"), ensure_ascii=False, indent=1)
 iso.round(3).to_parquet(APP / "isotherm.parquet", index=False)
@@ -407,6 +604,8 @@ methods = dict(
     corr_snow=dict(r=round(float(r2), 2), p=float(p2)),
     stl_amp_then=round(float(amp.loc[1941:1970].mean()), 2), stl_amp_now=round(float(amp.loc[1996:2025].mean()), 2),
     iso_p=float(iso_tr.pvalue),
+    mk={k: {c: float(v) for c, v in r.items()} for k, r in mk.iterrows()},
+    trends_table=[{k: (round(float(v), 3) if k == "тренд" else v) for k, v in r.items()} for r in trends_table],
 )
 json.dump(methods, open(APP / "methods.json", "w"), ensure_ascii=False, indent=1)
 print(json.dumps(summary, ensure_ascii=False, indent=1))
