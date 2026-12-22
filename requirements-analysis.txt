@@ -16,3 +16,4 @@ ruff
 qrcode[pil]
 python-pptx
 python-docx
+zxing-cpp  # только для теста QR
