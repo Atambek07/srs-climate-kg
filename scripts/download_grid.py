@@ -1,7 +1,10 @@
 """Помесячная сетка NASA POWER (MERRA-2, 0,5°×0,625°) по Кыргызстану, 1981–2025.
 Сырые ответы кешируются в data/raw: повторный запуск докачивает только недостающее."""
-import json, time, sys
+import json
+import sys
+import time
 from pathlib import Path
+
 import requests
 
 RAW = Path(__file__).resolve().parents[1] / "data/raw"

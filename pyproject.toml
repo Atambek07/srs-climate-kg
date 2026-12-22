@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["analysis.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E731", "E741"]  # короткие lambda-помощники и пары колонок l, r — принятый в проекте стиль
+
+[tool.ruff.lint.per-file-ignores]
+# русские тексты интерфейса и код ячеек ноутбука внутри строк — переносить их ради ширины бессмысленно
+"streamlit_app.py" = ["E501"]
+"scripts/make_notebook.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
