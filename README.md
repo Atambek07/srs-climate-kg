@@ -3,8 +3,10 @@
 СРС по дисциплине «Научные вычисления с использованием ПО».
 Тема: **анализ и прогнозирование потепления климата в Кыргызстане по открытым данным с применением методов машинного обучения.**
 
-Интерактивное приложение Streamlit: карта аномалий по годам с анимацией, «мой город», «было и стало» со шторкой,
-полосы потепления, прогноз до 2050 года со сравнением моделей, климатические зоны (KMeans).
+Интерактивное приложение Streamlit из 12 страниц: главная, 3D-обзор рельефа, карта аномалий по годам с анимацией,
+мой город, было и стало (шторка), горы и снег, полосы потепления, прогноз со скользящей проверкой моделей,
+климатические зоны (KMeans), почему это важно, методы и надёжность, о проекте. Работает на телефоне и ноутбуке,
+без интернета (plotly.js и подложка карт — в `static/`; без сети не грузится только подложка 3D-карты).
 
 ## Данные
 - **NASA POWER (MERRA-2)** — сетка 0,5° × 0,625°, 80 ячеек внутри границы, помесячно 1981–2025.
@@ -15,16 +17,28 @@
 
 ## Структура
 ```
-streamlit_app.py            приложение (8 страниц)
-analysis.ipynb              анализ: статистика, гипотезы, корреляции, STL, регрессия, KMeans, прогноз
-scripts/download_grid.py    загрузка сетки NASA POWER (с кешем и докачкой)
-scripts/download_cities.py  загрузка ERA5 по городам (паузы под лимиты Open-Meteo, докачка)
-scripts/build_dataset.py    сборка parquet/geojson из сырых ответов
-scripts/make_notebook.py    генератор analysis.ipynb
-data/                       grid_monthly, grid_annual, city_*, cells/kg_border/kg_regions.geojson
-data/app/                   лёгкие результаты анализа для приложения (~0,3 МБ)
-figures/                    рисунки из ноутбука для отчёта
-screenshots/                скриншоты страниц приложения
+streamlit_app.py              приложение (12 страниц)
+analysis.ipynb                анализ: статистика, гипотезы, корреляции, STL, регрессия, KMeans, прогноз и backtest,
+                              два реанализа и станция, сравнение с сушей планеты, ограничения
+scripts/download_*.py         загрузка сетки NASA POWER и ERA5 по городам (кеш, докачка, лимиты API)
+scripts/build_dataset.py      сборка parquet/geojson из сырых ответов, в конце — validate_data.py
+scripts/make_notebook.py      генератор analysis.ipynb
+scripts/make_report.py        отчёт report/Otchet_SRS.docx по ГОСТ 7.32
+scripts/make_slides.py        слайды report/slides.pptx
+scripts/make_qr.py            QR-код на приложение (report/qr.png)
+scripts/screenshots.py        скриншоты всех страниц (screenshots/laptop, screenshots/mobile)
+data/                         данные; data/app/ — лёгкие результаты анализа для приложения
+static/                       plotly.js и подложка карт для работы без интернета
+tests/                        тесты: данные, логика, каждая страница приложения, QR, отчёт и слайды
+```
+
+## Команды
+```bash
+make test         # ruff + проверка данных + pytest
+make analysis     # пересчитать ноутбук → data/app/, figures/
+make app          # запустить приложение
+make screenshots  # при запущенном приложении на порту 8517
+make qr URL=https://<имя>.streamlit.app
 ```
 
 ## Запуск локально
