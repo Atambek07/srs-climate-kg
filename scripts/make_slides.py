@@ -1,6 +1,7 @@
 """Слайды к защите: report/slides.pptx — 8 основных по сценарию docs/PRESENTATION.md §4 и 4 запасных
 со скриншотами (план Б без интернета). Цифры — из data/app/summary.json. Запуск: python scripts/make_slides.py"""
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -10,7 +11,8 @@ from pptx.dml.color import RGBColor
 from pptx.util import Emu, Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
-APP, OUT, SHOT = ROOT / "data/app", ROOT / "report", ROOT / "screenshots/laptop"
+APP, SHOT = ROOT / "data/app", ROOT / "screenshots/laptop"
+OUT = Path(os.environ.get("REPORT_DIR", ROOT / "report"))  # тесты пишут во временную папку
 S = json.loads((APP / "summary.json").read_text(encoding="utf-8"))
 BT = pd.read_parquet(APP / "backtest.parquet").set_index("model")
 HYDRO = pd.read_csv(ROOT / "data/raw/ext/owid_hydro_share_kgz.csv").iloc[-1]

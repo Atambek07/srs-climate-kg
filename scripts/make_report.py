@@ -2,6 +2,7 @@
 Все цифры — из data/app/summary.json и methods.json (пересчитываются ноутбуком), факты не из наших данных —
 со ссылкой на список литературы. Запуск: python scripts/make_report.py"""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from report_lib import Report  # noqa: E402
 
-APP, FIG, SHOT, OUT = ROOT / "data/app", ROOT / "figures", ROOT / "screenshots/laptop", ROOT / "report"
+APP, FIG, SHOT = ROOT / "data/app", ROOT / "figures", ROOT / "screenshots/laptop"
+OUT = Path(os.environ.get("REPORT_DIR", ROOT / "report"))  # тесты пишут во временную папку
 S = json.loads((APP / "summary.json").read_text(encoding="utf-8"))
 M = json.loads((APP / "methods.json").read_text(encoding="utf-8"))
 CS = pd.read_parquet(APP / "city_stats.parquet").set_index("city")
