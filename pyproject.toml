@@ -11,6 +11,7 @@ ignore = ["E731", "E741"]  # короткие lambda-помощники и па�
 # русские тексты интерфейса и код ячеек ноутбука внутри строк — переносить их ради ширины бессмысленно
 "streamlit_app.py" = ["E501"]
 "scripts/make_notebook.py" = ["E501"]
+"scripts/make_report.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
