@@ -12,6 +12,7 @@ ignore = ["E731", "E741"]  # короткие lambda-помощники и па�
 "streamlit_app.py" = ["E501"]
 "scripts/make_notebook.py" = ["E501"]
 "scripts/make_report.py" = ["E501"]
+"scripts/make_slides.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
