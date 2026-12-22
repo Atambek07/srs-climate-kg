@@ -48,7 +48,7 @@ def load():
         cy=pd.read_parquet(APP / "cell_year.parquet"),
         city_stats=pd.read_parquet(APP / "city_stats.parquet").set_index("city"),
         fc=pd.read_parquet(APP / "forecast_country.parquet"),
-        metrics=pd.read_parquet(APP / "metrics.parquet"),
+        backtest=pd.read_parquet(APP / "backtest.parquet").set_index("model"),
         clusters=json.loads((APP / "clusters.json").read_text(encoding="utf-8")),
         summary=json.loads((APP / "summary.json").read_text(encoding="utf-8")),
     )
@@ -158,20 +158,26 @@ def home():
     kpi(c[1], f"{num(S['snow_share_now'] - S['snow_share_then'], 1, True)} п.п.", "доля снега в осадках",
         f"{num(S['snow_share_then'])}% → {num(S['snow_share_now'])}%; снегопад {num(S['snow_change_pct'], 0, True)}%",
         color=COLD)
-    lin = X["city_stats"][["fc2035", "fc2035_lo", "fc2035_hi", "fc2050"]].mean()
-    kpi(c[2], f"{num(lin.fc2035, 1, True)} °C", "аномалия в 2035 году, если тренд 1975–2025 сохранится",
-        f"линейный тренд, среднее 7 центров; 95% интервал {num(lin.fc2035_lo, 1, True)} … {num(lin.fc2035_hi, 1, True)} °C")
-    kpi(c[3], num(S['trend_1975'], 2, True), "°C за 10 лет: города с 1975 года",
-        f"вся страна (сетка, 1981–2025): {num(S['trend_grid'], 2, True)} — долины теплеют быстрее гор")
+    kpi(c[2], f"{num(S['fc2035'], 1, True)} °C", "аномалия в 2035 году (7 центров)",
+        f"модель «{S['best_model']}» — лучшая по скользящей проверке; "
+        f"95% интервал {num(S['fc2035_lo'], 1, True)} … {num(S['fc2035_hi'], 1, True)} °C")
+    kpi(c[3], num(S['trend_1975'], 2, True), "°C за 10 лет: города с 1975 года (ERA5)",
+        f"вся страна по MERRA-2 (1981–2025): {num(S['trend_grid'], 2, True)}; суша планеты: "
+        f"{num(S['global_land_trend_be'], 2, True)} (Berkeley Earth, 1975–2024) … "
+        f"{num(S['global_land_trend'], 2, True)} (NOAA, 1975–2025)")
     st.write("")
     fastest = max(S["season_trends"], key=S["season_trends"].get)
     st.markdown(
         f'<div class="lead">Последнее десятилетие в областных центрах в среднем на <b>{num(S["warming_cities"])} °C</b> '
         f'теплее нормы 1951–1980 годов; с 1975 года они теплеют на <b>{num(S["trend_1975"], 2)} °C за 10 лет</b> '
-        f'(вся страна по сетке 1981–2025 — на {num(S["trend_grid"], 2)} °C), '
-        f'быстрее всего теплеет {fastest}. Снега в осадках становится меньше: его доля упала с {num(S["snow_share_then"])}% '
-        f'до {num(S["snow_share_now"])}%. Если линейный тренд 1975–2025 сохранится, к 2035 году аномалия достигнет около '
-        f'<b>{num(lin.fc2035, 1, True)} °C</b>, к 2050 — <b>{num(lin.fc2050, 1, True)} °C</b>.</div>',
+        f'(суша планеты за те же годы — на {num(S["global_land_trend_be"], 2)}–{num(S["global_land_trend"], 2)} °C '
+        f'по Berkeley Earth и NOAA), '
+        f'по сетке быстрее всего теплеет {fastest}. Снега в осадках становится меньше: его доля упала с {num(S["snow_share_then"])}% '
+        f'до {num(S["snow_share_now"])}%. Если тренд 1975–2025 сохранится, к 2035 году аномалия достигнет около '
+        f'<b>{num(S["fc2035"], 1, True)} °C</b>, к 2050 — <b>{num(S["fc2050"], 1, True)} °C</b>. '
+        f'Сетка MERRA-2 по всей стране даёт более медленное потепление ({num(S["trend_grid"], 2)} °C за 10 лет): '
+        f'в тех же точках городов MERRA-2 показывает {num(S["src_trend_merra"], 2)}, а ERA5 — {num(S["src_trend_era5"], 2)}, '
+        f'так что разница во многом зависит от реанализа.</div>',
         unsafe_allow_html=True)
     st.write("")
     l, r = st.columns([1.35, 1])
@@ -341,47 +347,67 @@ def stripes_page():
 
 def forecast_page():
     st.title("Прогноз до 2050 года")
-    fc, met = X["fc"], X["metrics"]
-    models = [c for c in fc.columns if c not in ("year", "fact")]
+    fc, bt = X["fc"], X["backtest"]
+    models = list(bt.index)
     best = S["best_model"]
     c = st.columns(3)
-    kpi(c[0], f"{num(S['fc2035'], 1, True)} °C", "аномалия в 2035 году", f"лучшая модель: {best}")
-    kpi(c[1], f"{num(S['fc2050'], 1, True)} °C", "аномалия в 2050 году", "к норме 1951–1980, 7 областных центров")
-    kpi(c[2], f"{num(S['best_mae'], 2)} °C", "средняя ошибка (MAE) на 2011–2025", "годы, которых модель не видела", color=COLD)
+    kpi(c[0], f"{num(S['fc2035'], 1, True)} °C", "аномалия в 2035 году",
+        f"модель: {best}; 95% интервал {num(S['fc2035_lo'], 1, True)} … {num(S['fc2035_hi'], 1, True)} °C")
+    kpi(c[1], f"{num(S['fc2050'], 1, True)} °C", "аномалия в 2050 году",
+        f"95% интервал {num(S['fc2050_lo'], 1, True)} … {num(S['fc2050_hi'], 1, True)} °C; к норме 1951–1980")
+    kpi(c[2], f"{num(S['best_mae'], 2)} °C", "средняя ошибка (MAE) скользящей проверки",
+        "три окна: 1991–2000, 2001–2010, 2011–2025 — годы, которых модель не видела", color=COLD)
     st.write("")
-    show = st.multiselect("Модели", models, default=models)
+    ml_lost = S["best_ml_mae"] >= S["trend75_mae"]
+    st.markdown(
+        '<div class="lead">' + (
+            f'Ни ARIMA, ни модели машинного обучения <b>не превзошли линейный тренд с 1975 года</b>: лучшая из них ({S["best_ml"]}) ошибается '
+            f'в среднем на {num(S["best_ml_mae"], 2)} °C против {num(S["trend75_mae"], 2)} °C у тренда. На 45–85 годовых '
+            'точках этого недостаточно для сложных моделей; ML полезен для описания колебаний, а не долгосрочного роста.'
+            if ml_lost else
+            f'Лучшая сложная модель ({S["best_ml"]}) точнее тренда с 1975 года: {num(S["best_ml_mae"], 2)} °C '
+            f'против {num(S["trend75_mae"], 2)} °C.') +
+        f' Без рекордного 2025 года прогноз на 2035 год был бы {num(S["fc2035_no2025"], 1, True)} °C '
+        f'(разница {num(S["sens_2025"], 2, True)} °C).</div>', unsafe_allow_html=True)
+    st.write("")
+    show = st.multiselect("Модели", models, default=list(dict.fromkeys([best, S["best_ml"], "Персистенция"])))
     f = fc[fc.fact.notna()]
     fig = go.Figure(go.Bar(x=f.year, y=f.fact, marker_color=np.where(f.fact > 0, "#8d3b2e", "#2e5a86"), name="факт"))
-    palette = dict(zip(models, [WARM, "#ffd166", "#7ccf8a", "#c77dff", "#4aa3ff"]))
+    palette = dict(zip(models, [WARM, "#ffd166", "#7ccf8a", "#c77dff", "#4aa3ff", "#e3a948", "#8a93ab", "#ff9fb2"]))
+    fut = fc[fc.year > 2025]
+    fig.add_scatter(x=list(fut.year) + list(fut.year[::-1]), y=list(fut.hi) + list(fut.lo[::-1]),
+                    fill="toself", fillcolor="rgba(255,107,74,.15)", line=dict(width=0),
+                    name=f"95% интервал ({best})", hoverinfo="skip")
     for m in show:
         p = fc[fc[m].notna()]
         fig.add_scatter(x=p.year, y=p[m], name=m, line=dict(color=palette[m], width=4 if m == best else 2))
-    fut = fc[fc.year > 2025]
-    sd = 1.96 * S["fc_sd"]
-    fig.add_scatter(x=list(fut.year) + list(fut.year[::-1]), y=list(fut[best] + sd) + list((fut[best] - sd)[::-1]),
-                    fill="toself", fillcolor="rgba(255,107,74,.15)", line=dict(width=0), name="95% интервал", hoverinfo="skip")
     fig.add_vrect(x0=2010.5, x1=2025.5, fillcolor="#ffffff", opacity=.05, line_width=0,
                   annotation_text="проверка 2011–2025", annotation_position="top left")
     st.plotly_chart(style(fig, 470).update_layout(yaxis_title="Δt к норме 1951–1980, °C"), width="stretch")
+    st.caption("Аномалия средней годовой температуры 7 областных центров (ERA5). На 2011–2025 показан прогноз моделей, "
+               "обученных только до 2010 года; после 2025 — модели, обученные на всём ряду. Интервал расширяется с горизонтом "
+               f"({S['fc_band']}).")
     l, r = st.columns([1, 1.25])
     with l:
-        st.subheader("Точность на 2011–2025")
-        t = met.set_index("model")[["MAE", "RMSE", "R2", "bias"]]
-        t.columns = ["MAE, °C", "RMSE, °C", "R²", "Смещение, °C"]
-        st.dataframe(t.style.format("{:.3f}").highlight_min(subset=["MAE, °C", "RMSE, °C"], color="#2a5a3a"), width="stretch")
-        st.caption("Обучение на 1940–2010, проверка на 15 последних годах. Деревья (Random Forest, бустинг) не экстраполируют "
-                   "за пределы значений из обучения и «упираются в потолок»; линейный тренд и ARIMA со сносом переносят рост дальше.")
+        st.subheader("Скользящая проверка, MAE °C")
+        t = bt[["среднее"] + [c for c in bt.columns if c != "среднее"]].rename_axis("модель")
+        st.dataframe(t.style.format("{:.2f}").highlight_min(color="#2a5a3a"), width="stretch")
+        st.caption("Модель учится на годах до старта и прогнозирует следующее окно. Строки отсортированы по средней MAE. "
+                   "Персистенция, климатология и тренды — базовые модели: сложная модель имеет смысл, только если она их "
+                   "обгоняет. Деревья (Random Forest, бустинг) не экстраполируют за пределы значений из обучения.")
         st.subheader("Областные центры")
         cs = X["city_stats"].reindex(CITY_ORDER)
         cell = lambda y: [f"{num(a, 1, True)} ({num(lo, 1, True)}…{num(hi, 1, True)})"
                           for a, lo, hi in zip(cs[f"fc{y}"], cs[f"fc{y}_lo"], cs[f"fc{y}_hi"])]
-        st.dataframe(pd.DataFrame({"2035, °C": cell(2035), "2050, °C": cell(2050)}, index=cs.index), width="stretch")
+        st.dataframe(pd.DataFrame({"2035, °C": cell(2035), "2050, °C": cell(2050)}, index=cs.index.rename("город")),
+                     width="stretch")
         st.caption("Линейный тренд 1975–2025, аномалия к норме 1951–1980, в скобках 95% интервал прогноза.")
     with r:
         yr = st.segmented_control("Карта прогноза", [2035, 2050], default=2035) or 2035
         cs = X["cs"].assign(fc=lambda d: d[f"fc{yr}"].round(2))
         st.plotly_chart(grid_map(cs, "fc", DIVERGING, [-2.5, 2.5], "Δt, °C", h=470, hover={"elev": True}), width="stretch")
-        st.caption("Продление линейного тренда каждой ячейки (1981–2025), аномалия к норме 1981–2010.")
+        st.caption("Продление линейного тренда каждой ячейки MERRA-2 (1981–2025), аномалия к норме 1981–2010. "
+                   "Это продление местных трендов без скользящей проверки — показывает различия между районами.")
 
 
 def clusters_page():
@@ -435,12 +461,15 @@ def about():
 4. Временные ряды: линейный тренд, сезонные тренды, STL-разложение.
 5. Регрессия МНК: тренд ячейки ~ высота + широта + долгота.
 6. Кластеризация KMeans с выбором K по силуэту.
-7. Прогноз: линейная регрессия, ARIMA, Random Forest, градиентный бустинг, гибрид; проверка на 2011–2025 (MAE, RMSE, R²).
+7. Прогноз: базовые модели (персистенция, климатология, линейный тренд с 1940 и с 1975 г.) против ARIMA, Random Forest, градиентного бустинга и гибрида; скользящая проверка со стартом в 1990, 2000 и 2010 гг., выбор модели по средней MAE.
 
 Код анализа — `analysis.ipynb`, загрузка данных — `scripts/`. Инструменты: Python, pandas, SciPy, statsmodels, scikit-learn, Plotly, Streamlit.
 
 #### Ограничения
-Реанализы — модельные данные, а не наблюдения станций; в горах осадки и снег в них неточны. Прогноз — продление
+Реанализы — модельные данные, а не наблюдения станций; в горах осадки и снег в них неточны, а ячейка MERRA-2 (~50 км)
+сглаживает рельеф. Два реанализа расходятся в скорости потепления (в точках городов ERA5 — в среднем выше), при этом
+годовые аномалии согласованы. Годовые ряды автокоррелированы, поэтому обычные p-значения оптимистичны; тренды проверены
+и тестом Манна–Кендалла с поправкой на автокорреляцию. Ранний ERA5 (1940-е) менее надёжен. Прогноз — продление
 статистического тренда, а не климатическая модель: сценарии выбросов он не учитывает.
 
 #### Автор
