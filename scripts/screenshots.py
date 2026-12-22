@@ -46,12 +46,19 @@ def shot(page, name):
 OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
-    page = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=1.5)
+    # на телефоне — мобильный User-Agent: приложение по нему уменьшает высоту карт
+    ua = {"user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
+                        "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"} if SIZE == "mobile" else {}
+    page = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=1.5, **ua)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     for name, path in PAGES:
         page.goto(f"{URL}/{path}")
-        settle(page, 5000 if path == "compare" else 2500)
+        try:
+            settle(page, 5000 if path == "compare" else 2500)
+        except PlaywrightTimeout:  # первая загрузка после простоя сервера иногда не успевает — одна повторная попытка
+            page.reload()
+            settle(page, 5000 if path == "compare" else 2500)
         exc = page.locator('[data-testid="stException"]')
         if exc.count():
             print("ОШИБКА на странице", path, exc.first.inner_text()[:500])
