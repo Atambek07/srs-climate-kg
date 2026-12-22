@@ -11,15 +11,17 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 C, R, L = WD_ALIGN_PARAGRAPH.CENTER, WD_ALIGN_PARAGRAPH.RIGHT, WD_ALIGN_PARAGRAPH.LEFT
-# титул: вуз, кафедру, преподавателя и город автор присылает отдельно (PLAN.md, «Нужно от автора»)
-UNIVERSITY = "____________________________________________"
-FACULTY = "Факультет ______________________________"
-CHAIR = "Кафедра ______________________________"
-STUDENT = "Абдисаламов Атамбек Тагайбеков Байтур"
-GROUP = "ПИ(б)-4-25"
-TEACHER = "Мукашева ____"
-CITY = "________"
+# титул — по образцу кафедры (22.12.2026)
+TITLE_HEAD = ["Министерство науки, высшего образования и инноваций", "Кыргызской Республики", "",
+              "Кыргызский государственный технический университет", "им. И. Раззакова", "",
+              "Институт информационных технологий", "",
+              "Кафедра «Программное обеспечение компьютерных систем»", "",
+              "Направление: 710400 «Программная инженерия»"]
+STUDENT = "ПИ(б)-4-25 Абдисаламов Атамбек"
+TEACHER = ["Ст.преп.каф.", "Мукашова Жаркынай"]
+CITY = "Бишкек"
 YEAR = "2026"
+
 
 class Report:
     def __init__(self, topic, discipline):
@@ -108,26 +110,26 @@ class Report:
         self.para()
 
     def _title(self):
-        p = self.para
-        p(UNIVERSITY, C, indent=False)
-        p(FACULTY, C, indent=False)
-        p(CHAIR, C, indent=False)
-        for _ in range(6):
+        def p(*a, **k):  # титул — одинарный интервал, чтобы уместился на одном листе
+            q = self.para(*a, **k)
+            q.paragraph_format.line_spacing = 1.15
+            return q
+        for line in TITLE_HEAD:
+            p(line, C, indent=False)
+        p(f"Дисциплина: «{self.discipline}»", C, indent=False)
+        for _ in range(3):
             p(indent=False)
-        p("ОТЧЁТ", C, bold=True, indent=False, size=16)
-        p("о самостоятельной работе студента", C, indent=False)
-        p(f"по дисциплине «{self.discipline}»", C, indent=False)
-        p(f"«{self.topic}»", C, bold=True, indent=False)
+        p("ОТЧЕТ", C, bold=True, indent=False, size=18)
+        p("по самостоятельной работе студента", C, bold=True, indent=False)
+        p(f"«{self.topic}»", C, indent=False)
         for _ in range(4):
             p(indent=False)
-        p(f"Выполнил: студент гр. {GROUP}", R, indent=False)
-        p(STUDENT, R, indent=False)
-        p(indent=False)
-        p("Проверил(а):", R, indent=False)
-        p(TEACHER, R, indent=False)
-        for _ in range(5):
+        for line in ["Выполнил: студент группы", STUDENT, "Проверил: " + TEACHER[0], TEACHER[1]]:
+            q = p(line, L, indent=False)
+            q.paragraph_format.left_indent = Cm(9)  # блок справа, как в образце
+        for _ in range(11):
             p(indent=False)
-        p(f"{CITY} {YEAR}", C, indent=False)
+        p(f"{CITY} – {YEAR}", C, indent=False)
         body = self.doc.add_section(WD_SECTION.NEW_PAGE)
         body.footer.is_linked_to_previous = False
         fp = body.footer.paragraphs[0]
