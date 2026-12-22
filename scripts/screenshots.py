@@ -1,16 +1,19 @@
 """Скриншоты всех страниц запущенного приложения в screenshots/ (для отчёта).
 Использование: streamlit run streamlit_app.py --server.port 8517, затем
-python scripts/screenshots.py [http://localhost:8517] [путь к chrome]"""
+python scripts/screenshots.py [http://localhost:8517] [путь к chrome]
+Размер окна: SIZE=laptop (по умолчанию) или SIZE=mobile → screenshots/<SIZE>/"""
+import os
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8517"
 CHROME = sys.argv[2] if len(sys.argv) > 2 else "/usr/bin/google-chrome"
-OUT = Path(__file__).resolve().parents[1] / "screenshots"
+SIZE = os.environ.get("SIZE", "laptop")
+OUT = Path(__file__).resolve().parents[1] / "screenshots" / SIZE
 PAGES = [("01_glavnaya", ""), ("02_karta", "map"), ("03_moy_gorod", "city"), ("04_bylo_i_stalo", "compare"),
          ("05_polosy", "stripes"), ("06_prognoz", "forecast"), ("07_klastery", "clusters"), ("08_o_proekte", "about")]
-W, H = 1440, 900
+W, H = {"laptop": (1440, 900), "mobile": (390, 844)}[SIZE]
 
 
 def settle(page, extra=2500):
@@ -18,6 +21,10 @@ def settle(page, extra=2500):
     page.wait_for_selector('[data-testid="stMain"]')
     # пока Streamlit считает страницу, виден индикатор Running
     page.wait_for_function("!document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=60000)
+    # карта plotly geo грузит подложку с CDN: ждём, пока появятся ячейки
+    page.wait_for_function("[...document.querySelectorAll('.js-plotly-plot')].every("
+                           "g => !(g._fullLayout && g._fullLayout.geo) || g.querySelector('.geolayer path'))",
+                           timeout=30000)
     page.wait_for_timeout(extra)
 
 
@@ -31,7 +38,7 @@ def shot(page, name):
     print("ok", name, h)
 
 
-OUT.mkdir(exist_ok=True)
+OUT.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
     page = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=1.5)
