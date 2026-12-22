@@ -5,7 +5,7 @@ python scripts/screenshots.py [http://localhost:8517] [путь к chrome]
 import os
 import sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8517"
 CHROME = sys.argv[2] if len(sys.argv) > 2 else "/usr/bin/google-chrome"
@@ -22,9 +22,12 @@ def settle(page, extra=2500):
     # пока Streamlit считает страницу, виден индикатор Running
     page.wait_for_function("!document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=60000)
     # карта plotly geo грузит подложку с CDN: ждём, пока появятся ячейки
-    page.wait_for_function("[...document.querySelectorAll('.js-plotly-plot')].every("
-                           "g => !(g._fullLayout && g._fullLayout.geo) || g.querySelector('.geolayer path'))",
-                           timeout=30000)
+    try:
+        page.wait_for_function("[...document.querySelectorAll('.js-plotly-plot')].every("
+                               "g => !(g._fullLayout && g._fullLayout.geo) || g.querySelector('.geolayer path'))",
+                               timeout=30000)
+    except PlaywrightTimeout:
+        print("ВНИМАНИЕ: карта не отрисовалась за 30 с:", page.url)
     page.wait_for_timeout(extra)
 
 
