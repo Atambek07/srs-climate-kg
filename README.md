@@ -1,5 +1,12 @@
 # Потепление климата в Кыргызстане
 
+[![CI](https://github.com/Atambek07/srs-climate-kg/actions/workflows/ci.yml/badge.svg)](https://github.com/Atambek07/srs-climate-kg/actions/workflows/ci.yml)
+
+**Приложение:** https://kg-climate.streamlit.app
+
+<img src="report/qr.png" alt="QR-код приложения" width="200">
+
+
 СРС по дисциплине «Научные вычисления с использованием ПО».
 Тема: **анализ и прогнозирование потепления климата в Кыргызстане по открытым данным с применением методов машинного обучения.**
 
@@ -62,7 +69,7 @@ jupyter nbconvert --to notebook --execute --inplace analysis.ipynb   # пише�
 1. Создать пустой репозиторий на https://github.com/new (например, `srs-climate-kg`), без README.
 2. В папке проекта:
    ```bash
-   git remote add origin https://github.com/<логин>/srs-climate-kg.git
+   git remote add origin https://github.com/Atambek07/srs-climate-kg.git
    git push -u origin main
    ```
    Сырые ответы API (`data/raw/*.json`) в репозиторий не попадают (`.gitignore`); всё нужное приложению уже в `data/`.
@@ -70,7 +77,7 @@ jupyter nbconvert --to notebook --execute --inplace analysis.ipynb   # пише�
 ## Выкладка на Streamlit Community Cloud
 1. Зайти на https://share.streamlit.io через GitHub-аккаунт.
 2. **Create app → Deploy a public app from GitHub**.
-3. Repository: `<логин>/srs-climate-kg`, Branch: `main`, Main file path: `streamlit_app.py`.
+3. Repository: `Atambek07/srs-climate-kg`, Branch: `main`, Main file path: `streamlit_app.py`.
 4. В **Advanced settings** выбрать Python 3.12. **Deploy** — через 2–3 минуты приложение доступно по ссылке вида `https://<имя>.streamlit.app`.
 
 Приложению нужен только `requirements.txt` (5 пакетов), папки `data/` (~2,4 МБ, из них результаты анализа `data/app/` ~0,25 МБ) и `static/`; тяжёлые библиотеки анализа в облако не ставятся.
