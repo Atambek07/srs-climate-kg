@@ -46,3 +46,9 @@ def test_forecast_band_only_in_future():
     assert (fut.lo < fut.hi).all()
     width = (fut.hi - fut.lo).to_numpy()
     assert width[-1] > width[0]
+
+
+def test_city_pvalues_not_rounded_to_zero():
+    cs = pd.read_parquet(APP / "city_stats.parquet")
+    for c in ["p_t", "p_mw", "p_tau"]:
+        assert (cs[c] > 0).all(), c  # точный 0 = потеря точности при округлении

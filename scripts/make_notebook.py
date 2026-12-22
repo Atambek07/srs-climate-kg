@@ -547,7 +547,9 @@ cells.reset_index().round(4).to_parquet(APP / "cell_stats.parquet", index=False)
 ga[["cell", "year", "tmean", "precip", "snow", "snow_share", "t_anom", "p_anom", "s_anom", "ss_anom"]].round(2).to_parquet(APP / "cell_year.parquet", index=False)
 creg = city_reg.pivot(index="city", columns="period", values="trend")
 creg.columns = ["trend_1940", "trend_1975"]
-tests.join(cfc).join(creg).reset_index().round(4).to_parquet(APP / "city_stats.parquet", index=False)
+cst = tests.join(cfc).join(creg).reset_index()
+# p-значения не округляем: round(4) превращал p ~ 1e-8 в 0, и приложение показывало ложное «< 10⁻¹⁵»
+cst.round({c: 4 for c in cst.columns if not c.startswith("p_")}).to_parquet(APP / "city_stats.parquet", index=False)
 fc = pd.DataFrame({"year": list(nat.index) + years_f})
 fc["fact"] = fc.year.map(nat)
 for m in pred_f:  # 2011–2025 — прогноз из окна backtest со стартом 2010, дальше — модель на всём ряду
