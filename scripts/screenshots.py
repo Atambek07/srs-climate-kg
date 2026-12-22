@@ -13,13 +13,18 @@ URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8517"
 CHROME = sys.argv[2] if len(sys.argv) > 2 else "/usr/bin/google-chrome"
 SIZE = os.environ.get("SIZE", "laptop")
 OUT = Path(__file__).resolve().parents[1] / "screenshots" / SIZE
-PAGES = [("01_glavnaya", ""), ("02_karta", "map"), ("03_moy_gorod", "city"), ("04_bylo_i_stalo", "compare"),
-         ("05_polosy", "stripes"), ("06_prognoz", "forecast"), ("07_klastery", "clusters"), ("08_o_proekte", "about")]
+PAGES = [("01_glavnaya", ""), ("02_3d", "3d"), ("03_karta", "map"), ("04_moy_gorod", "city"),
+         ("05_bylo_i_stalo", "compare"), ("06_gory_i_sneg", "mountains"), ("07_polosy", "stripes"),
+         ("08_prognoz", "forecast"), ("09_klastery", "clusters"), ("10_pochemu_vazhno", "why"),
+         ("11_metody", "methods"), ("12_o_proekte", "about")]
 W, H = {"laptop": (1440, 900), "mobile": (390, 844)}[SIZE]
 
 
 def settle(page, extra=2500):
-    page.wait_for_load_state("networkidle")
+    try:  # у 3D-обзора подложка догружает тайлы, сеть не затихает — это не ошибка
+        page.wait_for_load_state("networkidle", timeout=15000)
+    except PlaywrightTimeout:
+        pass
     page.wait_for_selector('[data-testid="stMain"]')
     # пока Streamlit считает страницу, виден индикатор Running
     page.wait_for_function("!document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=60000)
@@ -55,10 +60,10 @@ with sync_playwright() as p:
     for name, path in PAGES:
         page.goto(f"{URL}/{path}")
         try:
-            settle(page, 5000 if path == "compare" else 2500)
+            settle(page, 5000 if path in ("compare", "3d") else 2500)
         except PlaywrightTimeout:  # первая загрузка после простоя сервера иногда не успевает — одна повторная попытка
             page.reload()
-            settle(page, 5000 if path == "compare" else 2500)
+            settle(page, 5000 if path in ("compare", "3d") else 2500)
         exc = page.locator('[data-testid="stException"]')
         if exc.count():
             print("ОШИБКА на странице", path, exc.first.inner_text()[:500])
@@ -68,7 +73,7 @@ with sync_playwright() as p:
     settle(page)
     page.get_by_text("Анимация 1981 → 2025").click()
     settle(page)
-    shot(page, "02b_karta_animaciya")
+    shot(page, "03b_karta_animaciya")
     b.close()
     if errors:
         print("JS-ошибки:", errors[:5])
