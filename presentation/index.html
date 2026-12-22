@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кыргызстан теплеет — защита СРС</title>
+<link rel="stylesheet" href="deck.css">
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. Холодный старт: полосы потепления выкатываются год за годом -->
+  <section class="slide s-title" data-hook="title"
+    data-notes="Пауза 3–4 секунды, пока выкатываются полосы. Потом: «Каждая полоса — год. Синие — холоднее нормы, красные — теплее. Справа — последние годы». Представиться.">
+    <canvas class="stripes-canvas"></canvas>
+    <div class="year-ticker">1940</div>
+    <div class="title-block">
+      <div class="kicker">СРС · научные вычисления с использованием ПО</div>
+      <h1>Кыргызстан<br>теплеет</h1>
+      <p class="lead">Где, насколько и что дальше — по открытым данным реанализа 1940–2025 и машинному обучению</p>
+      <div class="author">Абдисаламов Атамбек · ПИ(б)-4-25 · КГТУ им. И. Раззакова · 2026</div>
+    </div>
+    <div class="qr-card"><img src="qr.png" alt="QR-код приложения"><span>наведите камеру</span></div>
+  </section>
+
+  <!-- 2. Одна цифра -->
+  <section class="slide s-hook"
+    data-notes="«На столько последнее десятилетие теплее, чем при наших дедушках, в 1951–1980 годах. Это средняя по семи областным центрам».">
+    <div class="huge warm"><span data-count="warming_cities" data-dec="1" data-sign></span> °C</div>
+    <p class="hook-text">настолько 2016–2025 теплее нормы 1951–1980<br>в семи областных центрах Кыргызстана</p>
+    <p class="muted center" data-fill="hottest"></p>
+  </section>
+
+  <!-- 3. Почему касается каждого -->
+  <section class="slide s-why"
+    data-notes="Три цифры, по одной фразе: свет в домах — от ГЭС; снега меньше; весна раньше. «Данные открыты, но разбросаны — мы сделали их понятными».">
+    <div class="kicker">проблема</div>
+    <h2>Почему это касается каждого</h2>
+    <div class="cards3">
+      <div class="card gold"><div class="big"><span data-fill="hydro"></span></div><p>электроэнергии страны дают ГЭС — выработка зависит от стока рек</p><small data-fill="hydro_src"></small></div>
+      <div class="card cold"><div class="big"><span data-count="snow_change_pct" data-dec="0" data-sign></span>%</div><p>снегопада в областных центрах: 2016–2025 против 1951–1980</p><small>реанализ ERA5</small></div>
+      <div class="card green"><div class="big">на <span data-count="spring_days" data-dec="0"></span> дней</div><p>раньше наступает весна — устойчивый переход через +5 °C</p><small>ERA5, 7 областных центров</small></div>
+    </div>
+    <p class="foot-note">Данные открыты, но лежат в сырых таблицах на английском. Мы сделали их понятными.</p>
+  </section>
+
+  <!-- 4. Живое 3D: тренд -->
+  <section class="slide s-3d" data-hook="globe-trend"
+    data-notes="«Это вся страна: 80 ячеек сетки. Высота — рельеф, цвет — скорость потепления». Покрутить мышью. «Юго-запад, Баткен и Ош, теплеет быстрее; восток и высокогорье — медленнее».">
+    <div class="globe-host"></div>
+    <div class="overlay-left">
+      <div class="kicker">3D · сетка MERRA-2, 1981–2025</div>
+      <h2>Где теплеет<br>быстрее</h2>
+      <p>Высота столбика — высота местности, цвет — скорость потепления.</p>
+      <p>Юго-запад (Баткен, Ош) теплеет быстрее, восток и высокогорье — медленнее.</p>
+      <div class="legend"><div class="legend-bar"></div><div class="legend-labels"><span>−0,5</span><span>°C за 10 лет</span><span>+0,5</span></div></div>
+      <p class="muted small" data-fill="elev_note"></p>
+    </div>
+    <div class="hint">тяните мышью — вращать</div>
+  </section>
+
+  <!-- 5. Машина времени -->
+  <section class="slide s-3d s-time" data-hook="globe-time"
+    data-notes="Не говорить первые секунды — пусть зал смотрит. Потом: «Каждый кадр — год, цвет — отклонение от нормы 1981–2010. Синих лет всё меньше, а 2025-й — рекорд». Клавиша R — повторить.">
+    <div class="globe-host"></div>
+    <div class="overlay-left">
+      <div class="kicker">машина времени · аномалия года</div>
+      <div class="time-year">1981</div>
+      <div class="time-anom">средняя аномалия по стране: <b class="t-anom">—</b></div>
+      <div class="time-bar"><div class="time-fill"></div></div>
+      <div class="legend"><div class="legend-bar"></div><div class="legend-labels"><span>−2,5</span><span>°C к норме 1981–2010</span><span>+2,5</span></div></div>
+    </div>
+    <div class="hint">R — повторить</div>
+  </section>
+
+  <!-- 6. Как узнали -->
+  <section class="slide s-pipe"
+    data-notes="Коротко: два реанализа, почему не ERA5-сетка (лимиты API), автоматическая проверка данных поймала реальную ошибку — снега было больше, чем осадков.">
+    <div class="kicker">как устроено</div>
+    <h2>От сырых данных до приложения</h2>
+    <div class="pipe">
+      <div class="step"><b>01</b><h3>Источники</h3><p>MERRA-2: 80 ячеек, 1981–2025<br>ERA5: 7 городов, 1940–2025</p></div>
+      <div class="step"><b>02</b><h3>Загрузка</h3><p>кеш и докачка,<br>лимиты бесплатного API</p></div>
+      <div class="step accent"><b>03</b><h3>Проверка</h3><p>инварианты данных:<br>нашли ошибку «снег больше осадков»</p></div>
+      <div class="step"><b>04</b><h3>Анализ</h3><p>7 методов курса,<br>скользящая проверка</p></div>
+      <div class="step"><b>05</b><h3>Приложение</h3><p>12 страниц, телефон<br>и ноутбук, офлайн</p></div>
+    </div>
+    <p class="foot-note">Сетку ERA5 через бесплатный API не скачать: одна точка за 86 лет ≈ 1100 запросов при лимите 10 000 в сутки. Поэтому — два разных реанализа, и они проверяют друг друга.</p>
+  </section>
+
+  <!-- 7. Переход к демо -->
+  <section class="slide s-demo"
+    data-notes="Переключиться в браузер с приложением (Alt+Tab). Демо 2 минуты: Мой город (Бишкек) → 3D → Карта с анимацией → Было и стало. Вернуться сюда.">
+    <div class="kicker">живое демо</div>
+    <h2>Приложение — 12 страниц</h2>
+    <div class="demo-row">
+      <ol class="demo-steps">
+        <li><b>Мой город</b> — Бишкек: разница с нормой, морозные дни, весна</li>
+        <li><b>3D-обзор</b> — то же, что сейчас, но вживую</li>
+        <li><b>Карта</b> — анимация 1981 → 2025</li>
+        <li><b>Было и стало</b> — шторка</li>
+      </ol>
+      <div class="qr-card big-qr"><img src="qr.png" alt="QR-код"><span>открыть на телефоне</span></div>
+    </div>
+  </section>
+
+  <!-- 8. Методы -->
+  <section class="slide s-methods"
+    data-notes="Не читать плитки. «Семь тем курса, и каждая отвечает на свой вопрос». Выделить два: гипотезы — потепление значимо во всех городах; регрессия — восток теплеет медленнее.">
+    <div class="kicker">методы</div>
+    <h2>Семь методов курса — семь вопросов к данным</h2>
+    <div class="tiles"></div>
+  </section>
+
+  <!-- 9. Честная проверка -->
+  <section class="slide s-bt"
+    data-notes="Главный научный вывод. «Модели учились до 1990, 2000, 2010 и предсказывали годы, которых не видели. Простой тренд с 1975 года ошибается меньше всех. На 45–85 годовых точках сложным моделям не хватает данных, а деревья не умеют продолжать рост».">
+    <div class="kicker">честная проверка</div>
+    <h2>Простой тренд оказался точнее ML</h2>
+    <div class="split">
+      <svg class="chart bt-chart" viewBox="0 0 900 560"></svg>
+      <div class="side">
+        <div class="muted">средняя ошибка, MAE</div>
+        <div class="big warm"><span data-count="best_mae" data-dec="2"></span> °C</div>
+        <p data-fill="best_note"></p>
+        <p class="muted">Три окна проверки: 1991–2000, 2001–2010, 2011–2025 — годы, которых модель не видела.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. Прогноз -->
+  <section class="slide s-fc"
+    data-notes="«Если тренд с 1975 года сохранится — около плюс двух градусов к 2035-му. Обратите внимание: интервал расширяется — чем дальше, тем меньше уверенности. Это статистика, а не климатическая модель».">
+    <div class="kicker">прогноз</div>
+    <h2>К 2035 году — около <span data-fill="fc2035"></span></h2>
+    <div class="split">
+      <svg class="chart fc-chart" viewBox="0 0 1000 560"></svg>
+      <div class="side">
+        <div class="big warm"><span data-count="fc2035" data-dec="1" data-sign></span> °C</div>
+        <p data-fill="fc2035_note"></p>
+        <div class="big"><span data-count="fc2050" data-dec="1" data-sign></span> °C</div>
+        <p data-fill="fc2050_note"></p>
+        <p class="muted small" data-fill="sens_note"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. Насколько верить -->
+  <section class="slide s-src"
+    data-notes="Честность. «Два реанализа согласны, какие годы тёплые, а какие холодные — r 0,82. Со станцией Бишкек — 0,92. Но скорость потепления они оценивают по-разному — это главное ограничение работы, я его не прячу».">
+    <div class="kicker">надёжность</div>
+    <h2>Насколько верить данным</h2>
+    <div class="split">
+      <svg class="chart src-chart" viewBox="0 0 900 540"></svg>
+      <div class="side">
+        <div class="big green">r = <span data-count="src_r" data-dec="2"></span></div>
+        <p>годовые аномалии ERA5 и MERRA-2 согласованы</p>
+        <div class="big green">r = <span data-count="station_r" data-dec="2"></span></div>
+        <p data-fill="station_note"></p>
+        <p class="warn" data-fill="src_note"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12. Горы и снег -->
+  <section class="slide s-snow"
+    data-notes="«Линия, выше которой среднегодовая температура ниже нуля, поднялась почти на 90 метров. Морозных дней на 20 меньше, снега в осадках меньше». Про ледники — честно: для них важнее лето, прямых выводов не делаю.">
+    <div class="kicker">горы и снег</div>
+    <h2>Нулевая изотерма ползёт вверх</h2>
+    <div class="split">
+      <svg class="chart snow-svg" viewBox="0 0 900 560"></svg>
+      <div class="side">
+        <div class="big warm">+<span data-count="iso_up" data-dec="0"></span> м</div>
+        <p data-fill="iso_note"></p>
+        <div class="big cold"><span data-count="frost_change" data-dec="0" data-sign></span></div>
+        <p>морозных дней в году</p>
+        <div class="big cold"><span data-fill="snow_share"></span></div>
+        <p>доля снега в осадках</p>
+      </div>
+    </div>
+    <p class="foot-note">Для ледников важнее летняя температура — прямых выводов о них не делаем.</p>
+  </section>
+
+  <!-- 13. Итог -->
+  <section class="slide s-sum"
+    data-notes="Пять цифр — пять предложений. Закончить ограничением: реанализы расходятся в скорости, поэтому главное — направление, а не третий знак после запятой.">
+    <div class="kicker">выводы</div>
+    <h2>Что мы знаем теперь</h2>
+    <div class="facts"></div>
+  </section>
+
+  <!-- 14. Попробуйте сами -->
+  <section class="slide s-end"
+    data-notes="«Откройте на телефоне — там ваш город». Спасибо, готов ответить на вопросы. Если просят показать что-то — Alt+Tab в приложение.">
+    <div class="end-left">
+      <div class="kicker">приложение</div>
+      <h1>Попробуйте<br>сами</h1>
+      <p class="lead">Ваш город, карта по годам, 3D-рельеф и прогноз — на телефоне и ноутбуке.</p>
+      <div class="url warm" data-fill="url_short"></div>
+      <p class="muted">Спасибо! Готов ответить на вопросы.</p>
+    </div>
+    <div class="qr-card huge-qr"><img src="qr.png" alt="QR-код"><span>наведите камеру</span></div>
+  </section>
+
+</div>
+
+<div id="progress"><div></div></div>
+<div id="counter"></div>
+<div id="notes"></div>
+<div id="help">← → пробел · F — на весь экран · N — заметки · R — повторить анимацию · Home/End</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="data.js"></script>
+<script src="deck.js"></script>
+</body>
+</html>
