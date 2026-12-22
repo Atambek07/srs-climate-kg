@@ -73,5 +73,4 @@ jupyter nbconvert --to notebook --execute --inplace analysis.ipynb   # пише�
 3. Repository: `<логин>/srs-climate-kg`, Branch: `main`, Main file path: `streamlit_app.py`.
 4. В **Advanced settings** выбрать Python 3.12. **Deploy** — через 2–3 минуты приложение доступно по ссылке вида `https://<имя>.streamlit.app`.
 
-Приложению нужен только `requirements.txt` (5 пакетов) и папка `data/` (~1 МБ); тяжёлые библиотеки анализа в облако не ставятся.
-Страница «Было и стало» подгружает plotly.js с cdn.plot.ly — нужен интернет (в облаке он есть).
+Приложению нужен только `requirements.txt` (5 пакетов), папки `data/` (~2,4 МБ, из них результаты анализа `data/app/` ~0,25 МБ) и `static/`; тяжёлые библиотеки анализа в облако не ставятся.
