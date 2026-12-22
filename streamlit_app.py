@@ -158,18 +158,20 @@ def home():
     kpi(c[1], f"{num(S['snow_share_now'] - S['snow_share_then'], 1, True)} п.п.", "доля снега в осадках",
         f"{num(S['snow_share_then'])}% → {num(S['snow_share_now'])}%; снегопад {num(S['snow_change_pct'], 0, True)}%",
         color=COLD)
-    kpi(c[2], f"{num(S['fc2035'], 1, True)} °C", "прогноз аномалии на 2035 год",
-        f"модель «{S['best_model']}», ±{num(1.96 * S['fc_sd'])} °C (95%)")
-    kpi(c[3], num(S['trend_1975'], 2, True), "°C за 10 лет с 1975 года",
-        f"в {S['grid_sig_share']}% ячеек сетки тренд значим (p < 0,05)")
+    lin = X["city_stats"][["fc2035", "fc2035_lo", "fc2035_hi", "fc2050"]].mean()
+    kpi(c[2], f"{num(lin.fc2035, 1, True)} °C", "аномалия в 2035 году, если тренд 1975–2025 сохранится",
+        f"линейный тренд, среднее 7 центров; 95% интервал {num(lin.fc2035_lo, 1, True)} … {num(lin.fc2035_hi, 1, True)} °C")
+    kpi(c[3], num(S['trend_1975'], 2, True), "°C за 10 лет: города с 1975 года",
+        f"вся страна (сетка, 1981–2025): {num(S['trend_grid'], 2, True)} — долины теплеют быстрее гор")
     st.write("")
     fastest = max(S["season_trends"], key=S["season_trends"].get)
     st.markdown(
         f'<div class="lead">Последнее десятилетие в областных центрах в среднем на <b>{num(S["warming_cities"])} °C</b> '
-        f'теплее нормы 1951–1980 годов; с 1975 года потепление идёт со скоростью <b>{num(S["trend_1975"], 2)} °C за 10 лет</b>, '
+        f'теплее нормы 1951–1980 годов; с 1975 года они теплеют на <b>{num(S["trend_1975"], 2)} °C за 10 лет</b> '
+        f'(вся страна по сетке 1981–2025 — на {num(S["trend_grid"], 2)} °C), '
         f'быстрее всего теплеет {fastest}. Снега в осадках становится меньше: его доля упала с {num(S["snow_share_then"])}% '
-        f'до {num(S["snow_share_now"])}%. Если тренд сохранится, к 2035 году аномалия достигнет около '
-        f'<b>{num(S["fc2035"], 1, True)} °C</b>, к 2050 — <b>{num(S["fc2050"], 1, True)} °C</b>.</div>',
+        f'до {num(S["snow_share_now"])}%. Если линейный тренд 1975–2025 сохранится, к 2035 году аномалия достигнет около '
+        f'<b>{num(lin.fc2035, 1, True)} °C</b>, к 2050 — <b>{num(lin.fc2050, 1, True)} °C</b>.</div>',
         unsafe_allow_html=True)
     st.write("")
     l, r = st.columns([1.35, 1])
@@ -403,7 +405,7 @@ def clusters_page():
                 f'<span class="src">{z["cells"]} ячеек · высота ~{z["elev"]} м · норма {num(z["norm_t"])} °C · '
                 f'осадки {z["precip"]} мм/год · снег {num(z["snow_share"])}% осадков</span><br>'
                 f'Теплеет на <b style="color:{WARM}">{num(z["trend"], 2, True)} °C/10 лет</b>, '
-                f'ночные минимумы — на {num(z["trend_tmin"], 2, True)}</div>', unsafe_allow_html=True)
+                f'минимумы месяца — на {num(z["trend_tmin"], 2, True)}</div>', unsafe_allow_html=True)
     prof = pd.DataFrame(X["clusters"]).set_index("cluster").sort_index()
     fig = go.Figure(go.Bar(x=[label[c] for c in prof.index], y=prof.trend, marker_color=pal[:len(prof)], cliponaxis=False,
                            text=[num(v, 2, True) for v in prof.trend], textposition="outside"))
@@ -442,7 +444,7 @@ def about():
 статистического тренда, а не климатическая модель: сценарии выбросов он не учитывает.
 
 #### Автор
-Студент, СРС, декабрь 2026 г.
+Абдисаламов Атамбек Тагайбеков Байтур, группа ПИ(б)-4-25. СРС, декабрь 2026 г.
 """)
 
 
