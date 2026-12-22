@@ -31,7 +31,8 @@ scripts/download_*.py         загрузка сетки NASA POWER и ERA5 п�
 scripts/build_dataset.py      сборка parquet/geojson из сырых ответов, в конце — validate_data.py
 scripts/make_notebook.py      генератор analysis.ipynb
 scripts/make_report.py        отчёт report/Otchet_SRS.docx по ГОСТ 7.32
-scripts/make_slides.py        слайды report/slides.pptx
+scripts/make_slides.py        запасные слайды report/slides.pptx (3D-кадры — scripts/render_3d.py)
+scripts/make_web_deck.py      данные сайта-презентации presentation/ (index.html — двойной клик, офлайн)
 scripts/make_qr.py            QR-код на приложение (report/qr.png)
 scripts/screenshots.py        скриншоты всех страниц (screenshots/laptop, screenshots/mobile)
 data/                         данные; data/app/ — лёгкие результаты анализа для приложения
@@ -45,6 +46,7 @@ make test         # ruff + проверка данных + pytest
 make analysis     # пересчитать ноутбук → data/app/, figures/
 make app          # запустить приложение
 make screenshots  # при запущенном приложении на порту 8517
+make deck        # данные сайта-презентации и слайды
 make qr URL=https://<имя>.streamlit.app
 ```
 
