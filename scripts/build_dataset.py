@@ -100,7 +100,9 @@ def build_cities(cells):
         x = pd.DataFrame(d["daily"]).rename(columns={"temperature_2m_mean": "tmean",
                          "precipitation_sum": "precip", "snowfall_sum": "snow"})
         x["time"] = pd.to_datetime(x.time)
-        x["snow"] = x.snow * 10 / 7  # см снега → мм водного эквивалента (Open-Meteo: 7 см ≈ 10 мм)
+        # см снега → мм водного эквивалента (Open-Meteo: 7 см ≈ 10 мм); сухой снег легче, поэтому
+        # фиксированный коэффициент иногда даёт снег больше всех осадков — водный эквивалент не может их превышать
+        x["snow"] = np.minimum(x.snow * 10 / 7, x.precip)
         m = (x.groupby([x.time.dt.year.rename("year"), x.time.dt.month.rename("month")])
                .agg(tmean=("tmean", "mean"), precip=("precip", "sum"), snow=("snow", "sum"))
                .reset_index())
@@ -119,3 +121,5 @@ def build_cities(cells):
 
 if __name__ == "__main__":
     build_cities(build_grid())
+    from validate_data import validate
+    validate(OUT)
