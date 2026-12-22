@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: data analysis app test lint screenshots qr
+.PHONY: data analysis app test lint screenshots qr deck
 
 data:  ## скачать и собрать данные (долго: лимиты Open-Meteo)
 	$(PY) scripts/download_grid.py
@@ -24,6 +24,10 @@ test: lint
 screenshots:  ## приложение должно быть запущено на порту 8517
 	SIZE=laptop $(PY) scripts/screenshots.py
 	SIZE=mobile $(PY) scripts/screenshots.py
+
+deck:  ## данные сайта-презентации presentation/ (+ 3D-кадры и слайды PowerPoint)
+	$(PY) scripts/make_web_deck.py
+	$(PY) scripts/make_slides.py
 
 qr:  ## make qr URL=https://...
 	$(PY) scripts/make_qr.py $(URL)
