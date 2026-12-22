@@ -734,7 +734,8 @@ def methods_page():
     with st.expander("3. Корреляционный анализ"):
         st.latex(r"r = \frac{\sum (x_i-\bar x)(y_i-\bar y)}{\sqrt{\sum (x_i-\bar x)^2 \sum (y_i-\bar y)^2}}")
         st.markdown(f"Высота ↔ тренд по 80 ячейкам: r = {num(S['elev_r'], 2)} (p = {pval(S['elev_p'])}). "
-                    f"Годовая t страны ↔ доля снега: r = {num(m['corr_snow']['r'], 2)}.")
+                    f"Годовая t страны ↔ доля снега: r = {num(m['corr_snow']['r'], 2)} (p = {pval(m['corr_snow']['p'])}, "
+                    "незначимо при α = 0,05). В множественной регрессии (ниже) значима долгота, а высота — нет.")
         st.plotly_chart(px.imshow(X["corr"], color_continuous_scale=DIVERGING, zmin=-1, zmax=1, text_auto=".2f")
                         .update_layout(height=480, margin=dict(l=0, r=0, t=10, b=0), paper_bgcolor="rgba(0,0,0,0)",
                                        font=dict(size=11, color="#e8ecf4")), width="stretch", config=PCFG)
