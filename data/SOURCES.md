@@ -3,11 +3,12 @@
 | Данные | Источник | Что взято |
 |---|---|---|
 | Сетка 0,5° × 0,625°, 1981–2025, помесячно | NASA POWER (MERRA-2), API `temporal/monthly/regional` — https://power.larc.nasa.gov/docs/services/api/temporal/monthly/ | `T2M` средняя t, `T2M_MAX`/`T2M_MIN` абсолютные max/min месяца, `PRECTOTCORR` осадки (с поправкой), `PRECSNOLAND` снегопад; мм/сут → мм/мес |
-| Ряды областных центров, 1940–2025, по суткам | Open-Meteo Historical Weather API (реанализ ERA5, ECMWF/Copernicus) — https://open-meteo.com/en/docs/historical-weather-api | `temperature_2m_mean`, `precipitation_sum`, `snowfall_sum` (см → мм ×10) |
+| Ряды областных центров, 1940–2025, по суткам | Open-Meteo Historical Weather API (реанализ ERA5, ECMWF/Copernicus) — https://open-meteo.com/en/docs/historical-weather-api | `temperature_2m_mean`, `precipitation_sum`, `snowfall_sum` (см × 10/7 → мм водного эквивалента, не больше осадков) |
 | Граница страны и областей | geoBoundaries gbOpen, KGZ ADM0/ADM1 (CC BY 4.0) — https://www.geoboundaries.org/ | упрощённые полигоны |
 | Годовая температура суши планеты, 1850–2025 | NOAA NCEI Climate at a Glance, Global Time Series, Land (NOAAGlobalTemp), общественное достояние — https://www.ncei.noaa.gov/access/monitoring/climate-at-a-glance/global/time-series | помесячные аномалии → средние за полные годы; тренд МНК 1975–2025 считаем сами (`data/raw/ext/noaa_land.csv`) |
 | Годовая температура суши планеты, 1750–2024 | Berkeley Earth, Global Land TAVG summary (CC BY-NC 4.0) — https://berkeleyearth.org/data/ | годовые аномалии, тренд МНК 1975–2024 (`data/raw/ext/be_land_summary.txt`) |
 | Станция Бишкек (WMO 38353), помесячно 1936–2025 | Meteostat bulk data (CC BY-NC 4.0) — https://bulk.meteostat.net/v2/monthly/38353.csv.gz | `tavg`, только полные годы; сверка с ERA5 (`data/raw/ext/meteostat_38353_monthly.csv.gz`) |
+| Доля ГЭС в выработке электроэнергии, Кыргызстан, 2000–2025 | Our World in Data на основе Ember (CC BY 4.0) — https://ourworldindata.org/grapher/share-electricity-hydro | `data/raw/ext/owid_hydro_share_kgz.csv`; 2025 г. — 84,7% |
 | Координаты областных центров | открытые справочные данные (Википедия), округлены до 0,01° | `cities.csv` |
 
 ## Ссылки для списка литературы
@@ -21,6 +22,12 @@
 8. Meteostat. Bulk data, station 38353 (Bishkek). https://meteostat.net/ (дата обращения: 22.12.2026).
 9. Hamed K. H., Rao A. R. A modified Mann-Kendall trend test for autocorrelated data // J. Hydrol. 1998. Vol. 204. P. 182–196.
 10. Benjamini Y., Hochberg Y. Controlling the false discovery rate // J. R. Stat. Soc. B. 1995. Vol. 57. P. 289–300.
+
+## Факты для «Почему это важно» (проверены 22.12.2026)
+- Ледники Тянь-Шаня существенно потеряли массу за 50 лет до публикации (заголовок статьи): Farinotti D. et al. Substantial glacier mass loss in the Tien Shan over the past 50 years // Nature Geoscience. 2015. Vol. 8, № 9. P. 716–722. DOI: 10.1038/ngeo2513 (реквизиты — OpenAlex; цифры статьи не проверены и не используются).
+- Доля ГЭС — 84,7% выработки в 2025 г.: Our World in Data / Ember (файл выше).
+- Занятость в сельском хозяйстве — 15,4% занятых, 2025 г. (модельная оценка МОТ): World Bank, WDI, индикатор SL.AGR.EMPL.ZS, Kyrgyz Republic — https://api.worldbank.org/v2/country/KGZ/indicator/SL.AGR.EMPL.ZS?format=json&mrnev=1
+- Тепловой стресс — одна из главных погодных причин смерти; ~489 тыс. смертей от жары в год в 2000–2019 гг., 45% из них в Азии: ВОЗ, Climate change, heat and health — https://www.who.int/news-room/fact-sheets/detail/climate-change-heat-and-health
 
 ## Почему сетка не из Open-Meteo
 Open-Meteo считает тяжёлый запрос за несколько «вызовов»: 86 лет × 5 показателей для одной точки = 1122 вызова (заголовок `X-RateLimit-Cost`) при бесплатном лимите 10 000 в сутки. Сетка 0,25° (~350 точек) качалась бы больше месяца, 0,5° на 50 лет — около недели. Поэтому сетка взята из NASA POWER (одна регион-выгрузка на показатель, 1981–2025), а длинные ряды ERA5 с 1940 года — только для 7 областных центров.
