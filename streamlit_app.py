@@ -162,9 +162,7 @@ def home():
         f"модель «{S['best_model']}» — лучшая по скользящей проверке; "
         f"95% интервал {num(S['fc2035_lo'], 1, True)} … {num(S['fc2035_hi'], 1, True)} °C")
     kpi(c[3], num(S['trend_1975'], 2, True), "°C за 10 лет: города с 1975 года (ERA5)",
-        f"вся страна по MERRA-2 (1981–2025): {num(S['trend_grid'], 2, True)}; суша планеты: "
-        f"{num(S['global_land_trend_be'], 2, True)} (Berkeley Earth, 1975–2024) … "
-        f"{num(S['global_land_trend'], 2, True)} (NOAA, 1975–2025)")
+        f"вся страна по MERRA-2 (1981–2025): {num(S['trend_grid'], 2, True)}")
     st.write("")
     fastest = max(S["season_trends"], key=S["season_trends"].get)
     st.markdown(
