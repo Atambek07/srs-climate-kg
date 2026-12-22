@@ -8,6 +8,7 @@ font = "sans serif"
 
 [server]
 headless = true
+enableStaticServing = true  # static/: plotly.js и подложка карт — приложение работает без интернета
 
 [browser]
 gatherUsageStats = false
